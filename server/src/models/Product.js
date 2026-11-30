@@ -2,8 +2,9 @@ const mongoose = require('mongoose');
 
 /**
  * Product
- * Represents a type of adhesive tape (e.g. "3M Double-Sided 24mm").
- * Individual physical rolls reference this model.
+ * One product type = one kind of adhesive tape (e.g. "3M Double-Sided 24mm").
+ * purchasePrice / sellingPrice are PER METRE.
+ * minStockLevel is in METRES (total available length across all rolls).
  */
 const productSchema = new mongoose.Schema(
   {
@@ -13,14 +14,14 @@ const productSchema = new mongoose.Schema(
       trim    : true,
     },
 
-    // SKU is stored uppercase and must be unique across the system.
+    // Always stored uppercase; unique across the system.
     sku: {
-      type    : String,
-      required: [true, 'SKU is required'],
-      unique  : true,
-      trim    : true,
+      type     : String,
+      required : [true, 'SKU is required'],
+      unique   : true,
+      trim     : true,
       uppercase: true,
-      match   : [/^[A-Z0-9\-_]+$/, 'SKU may only contain letters, digits, hyphens and underscores'],
+      match    : [/^[A-Z0-9\-_]+$/, 'SKU may only contain letters, digits, hyphens and underscores'],
     },
 
     category: {
@@ -35,57 +36,22 @@ const productSchema = new mongoose.Schema(
       trim    : true,
     },
 
-    // Physical tape dimensions
-    width: {
-      type   : Number,
-      min    : [0.1, 'Width must be greater than 0'],
-      comment: 'Tape width in millimetres',
-    },
+    width    : { type: Number, min: [0.1, 'Width must be > 0'] },      // mm
+    thickness: { type: Number, min: [0.1, 'Thickness must be > 0'] },  // microns
+    standardRollLength: { type: Number, min: [1, 'Standard roll length must be ≥ 1 m'] }, // metres
 
-    thickness: {
-      type   : Number,
-      min    : [0.1, 'Thickness must be greater than 0'],
-      comment: 'Tape thickness in microns',
-    },
+    // Prices are PER METRE (not per roll).
+    purchasePrice: { type: Number, min: [0, 'Purchase price cannot be negative'] },
+    sellingPrice : { type: Number, min: [0, 'Selling price cannot be negative']  },
 
-    // The standard / nominal roll length used when creating new rolls.
-    standardRollLength: {
-      type   : Number,
-      min    : [1, 'Standard roll length must be at least 1 metre'],
-      comment: 'Standard roll length in metres',
-    },
+    // Low-stock threshold in METRES of total available length.
+    minStockLevel: { type: Number, default: 0, min: [0, 'Min stock level cannot be negative'] },
 
-    purchasePrice: {
-      type   : Number,
-      min    : [0, 'Purchase price cannot be negative'],
-      comment: 'Price paid per roll (in local currency)',
-    },
-
-    sellingPrice: {
-      type   : Number,
-      min    : [0, 'Selling price cannot be negative'],
-      comment: 'Selling price per roll (in local currency)',
-    },
-
-    // Alert threshold – admin is notified when available rolls fall below this.
-    minStockLevel: {
-      type   : Number,
-      default: 0,
-      min    : [0, 'Minimum stock level cannot be negative'],
-      comment: 'Number of rolls below which a low-stock alert is triggered',
-    },
-
-    isActive: {
-      type   : Boolean,
-      default: true,
-      comment: 'Deactivated products are hidden from employee views',
-    },
+    isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
 
-// ── Indexes ───────────────────────────────────────────────────────
-// Full-text search on name and SKU (used by employee inventory view).
 productSchema.index({ name: 'text', sku: 'text' });
 productSchema.index({ category: 1 });
 productSchema.index({ brand: 1 });

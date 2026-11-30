@@ -1,0 +1,393 @@
+/**
+ * inventory.test.js
+ * Phase 2 + Phase 2.1 (targeted fixes) integration tests.
+ * Uses Node's built-in test runner (node:test) + native fetch.
+ * Run: npm test  →  node --test tests/inventory.test.js
+ *
+ * All test data uses a "TEST-" SKU prefix and is deleted in after().
+ */
+'use strict';
+
+require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
+
+const { test, before, after, describe } = require('node:test');
+const assert  = require('node:assert/strict');
+const http    = require('node:http');
+const app     = require('../src/app');
+const connectDB = require('../src/config/db');
+const mongoose  = require('mongoose');
+
+// ── Test-server helpers ───────────────────────────────────────────
+let baseUrl;
+let server;
+
+async function req(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res  = await fetch(`${baseUrl}${path}`, opts);
+  const json = await res.json();
+  return { status: res.status, body: json };
+}
+
+// ── Lifecycle ─────────────────────────────────────────────────────
+before(async () => {
+  await connectDB();
+  server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, resolve));
+  baseUrl = `http://localhost:${server.address().port}/api`;
+});
+
+after(async () => {
+  const Product     = mongoose.model('Product');
+  const Vendor      = mongoose.model('Vendor');
+  const Roll        = mongoose.model('Roll');
+  const Transaction = mongoose.model('Transaction');
+  const Purchase    = mongoose.model('Purchase');
+
+  const products = await Product.find({ sku: /^TEST-/ });
+  const pids     = products.map(p => p._id);
+  await Roll.deleteMany({ product: { $in: pids } });
+  await Transaction.deleteMany({ product: { $in: pids } });
+  await Purchase.deleteMany({});
+  await Product.deleteMany({ sku: /^TEST-/ });
+  await Vendor.deleteMany({ name: /^TEST-VENDOR/ });
+
+  await mongoose.disconnect();
+  await new Promise(resolve => server.close(resolve));
+});
+
+// ── Setup helpers ─────────────────────────────────────────────────
+async function createTestProduct(sku, overrides = {}) {
+  const r = await req('POST', '/products', {
+    name             : `Test Tape ${sku}`,
+    sku,
+    category         : 'Test Category',
+    brand            : 'TestBrand',
+    standardRollLength: 100,
+    purchasePrice    : 5,
+    sellingPrice     : 8,
+    minStockLevel    : 50,
+    ...overrides,
+  });
+  assert.equal(r.status, 201, `createProduct ${sku}: ${JSON.stringify(r.body)}`);
+  return r.body.data;
+}
+
+async function createTestVendor() {
+  const r = await req('POST', '/vendors', {
+    name: 'TEST-VENDOR-Alpha',
+    contactPerson: 'Alice',
+    email: 'alice@testvendor.com',
+    phone: '9999999999',
+  });
+  assert.equal(r.status, 201, `createVendor: ${JSON.stringify(r.body)}`);
+  return r.body.data;
+}
+
+async function receiveRolls(vendorId, productId, rollCount, lengthPerRoll, extra = {}) {
+  const r = await req('POST', '/stock/receive', {
+    vendorId,
+    invoiceNumber: `INV-${Date.now()}`,
+    items: [{ productId, rollCount, lengthPerRoll, ...extra }],
+  });
+  assert.equal(r.status, 201, `receiveRolls: ${JSON.stringify(r.body)}`);
+  return r.body.data.rolls;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// 1. Receive stock + basic cut flow
+// ═════════════════════════════════════════════════════════════════
+describe('Receive stock', () => {
+  let productId, vendorId, createdRolls;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-TAPE-01');
+    const v = await createTestVendor();
+    productId = p._id;
+    vendorId  = v._id;
+  });
+
+  test('receive 3 rolls x 100 m → rollCount=3, total=300 m', async () => {
+    createdRolls = await receiveRolls(vendorId, productId, 3, 100);
+    assert.equal(createdRolls.length, 3);
+
+    const pr = await req('GET', `/products/${productId}`);
+    assert.equal(pr.body.data.rollCount,   3);
+    assert.equal(pr.body.data.totalLength, 300);
+  });
+
+  test('cut 35 m from first roll → 65 m remaining, still available', async () => {
+    const rollId = createdRolls[0].rollId;
+    const r = await req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 35 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.roll.remainingLength, 65);
+    assert.equal(r.body.data.roll.status, 'available');
+
+    const tr = await req('GET', `/transactions?roll=${r.body.data.roll._id}&type=cut`);
+    assert.ok(tr.body.data.length >= 1, 'cut transaction missing');
+  });
+
+  test('cut 70 m on 65 m roll → 409, roll unchanged', async () => {
+    const rollId = createdRolls[0].rollId;
+    const r = await req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 70 });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+
+    const rr = await req('GET', `/rolls/${rollId}`);
+    assert.equal(rr.body.data.remainingLength, 65);
+  });
+
+  test('cut remaining 65 m → roll becomes depleted', async () => {
+    const rollId = createdRolls[0].rollId;
+    const r = await req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 65 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.roll.remainingLength, 0);
+    assert.equal(r.body.data.roll.status, 'depleted');
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 2. Parallel cut concurrency
+// ═════════════════════════════════════════════════════════════════
+describe('Parallel cut concurrency', () => {
+  let rollId;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-TAPE-02');
+    const v = await createTestVendor();
+    const rolls = await receiveRolls(v._id, p._id, 1, 100);
+    rollId = rolls[0].rollId;
+  });
+
+  test('10 parallel 20 m cuts: exactly 5 succeed, 5 rejected, final=0, 5 txns', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 20 })
+      )
+    );
+
+    const succeeded = results.filter(r => r.status === 200);
+    const rejected  = results.filter(r => r.status === 409);
+    assert.equal(succeeded.length, 5, `Expected 5 successes, got ${succeeded.length}`);
+    assert.equal(rejected.length,  5, `Expected 5 rejections,  got ${rejected.length}`);
+
+    const rr = await req('GET', `/rolls/${rollId}`);
+    assert.equal(rr.body.data.remainingLength, 0);
+    assert.equal(rr.body.data.status, 'depleted');
+
+    const tr = await req('GET', `/transactions?search=${rollId}&type=cut`);
+    const cutTxns = tr.body.data.filter(t => t.type === 'cut');
+    assert.equal(cutTxns.length, 5, `Expected 5 cut txns, got ${cutTxns.length}`);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 3. Damaged roll exclusion
+// ═════════════════════════════════════════════════════════════════
+describe('Damaged roll exclusion', () => {
+  let productId, rollId;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-TAPE-03');
+    const v = await createTestVendor();
+    productId = p._id;
+    const rolls = await receiveRolls(v._id, p._id, 1, 100);
+    rollId = rolls[0].rollId;
+  });
+
+  test('after damage → roll excluded from product totals', async () => {
+    const before = await req('GET', `/products/${productId}`);
+    assert.equal(before.body.data.totalLength, 100);
+
+    const d = await req('POST', `/rolls/${rollId}/damage`, { reason: 'Torn edge' });
+    assert.equal(d.status, 200, JSON.stringify(d.body));
+    assert.equal(d.body.data.roll.status, 'damaged');
+
+    const after = await req('GET', `/products/${productId}`);
+    assert.equal(after.body.data.totalLength, 0);
+    assert.equal(after.body.data.rollCount,   0);
+  });
+
+  test('damaged roll not in GET /rolls (default status=available)', async () => {
+    const r = await req('GET', `/rolls?product=${productId}`);
+    assert.equal(r.body.data.some(ro => ro.rollId === rollId), false);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 4. Low-stock flag
+// ═════════════════════════════════════════════════════════════════
+describe('Low-stock flag', () => {
+  let productId;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-TAPE-04');
+    productId = p._id;
+    const v = await createTestVendor();
+    await receiveRolls(v._id, p._id, 1, 30);
+  });
+
+  test('totalLength 30 < minStockLevel 50 → isLowStock true', async () => {
+    const r = await req('GET', `/products/${productId}`);
+    assert.equal(r.body.data.isLowStock,  true);
+    assert.equal(r.body.data.totalLength, 30);
+  });
+
+  test('appears in dashboard lowStockProducts', async () => {
+    const r = await req('GET', '/dashboard');
+    const found = r.body.data.lowStockProducts.find(
+      p => p._id.toString() === productId
+    );
+    assert.ok(found, 'Product not found in lowStockProducts');
+    assert.equal(found.totalLength, 30);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 5. Duplicate SKU → 409
+// ═════════════════════════════════════════════════════════════════
+test('duplicate SKU → 409', async () => {
+  await createTestProduct('TEST-DUP-SKU');
+  const r = await req('POST', '/products', {
+    name: 'Duplicate', sku: 'TEST-DUP-SKU', category: 'X', brand: 'Y',
+  });
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 6. Invalid ObjectId → 400
+// ═════════════════════════════════════════════════════════════════
+test('invalid ObjectId in GET /products/:id → 400', async () => {
+  const r = await req('GET', '/products/not-an-objectid');
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 7. NEW: adjustRoll – bad length → 400
+// ═════════════════════════════════════════════════════════════════
+describe('adjustRoll validations', () => {
+  let rollId, originalLength;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-TAPE-05');
+    const v = await createTestVendor();
+    const rolls = await receiveRolls(v._id, p._id, 1, 80);
+    rollId = rolls[0].rollId;
+    originalLength = 80;
+  });
+
+  test('adjust with newLength > originalLength → 400', async () => {
+    const r = await req('POST', `/rolls/${rollId}/adjust`, {
+      newLength: originalLength + 10,  // 90 > 80 → invalid
+      reason   : 'bad adjustment',
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    // Roll must be unchanged.
+    const rr = await req('GET', `/rolls/${rollId}`);
+    assert.equal(rr.body.data.remainingLength, originalLength);
+  });
+
+  test('adjust with negative newLength → 400 (zod)', async () => {
+    const r = await req('POST', `/rolls/${rollId}/adjust`, {
+      newLength: -5,
+      reason   : 'negative',
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+  });
+
+  test('valid adjustment: set to 50 m → remainingLength=50, status=available', async () => {
+    const r = await req('POST', `/rolls/${rollId}/adjust`, {
+      newLength: 50,
+      reason   : 'Admin correction',
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.roll.remainingLength, 50);
+    assert.equal(r.body.data.roll.status, 'available');
+    assert.equal(r.body.data.transaction.lengthBefore, 80); // old doc value
+    assert.equal(r.body.data.transaction.lengthAfter,  50);
+  });
+
+  test('adjust to 0 → status becomes depleted', async () => {
+    const r = await req('POST', `/rolls/${rollId}/adjust`, {
+      newLength: 0,
+      reason   : 'Full consumption',
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.roll.remainingLength, 0);
+    assert.equal(r.body.data.roll.status, 'depleted');
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 8. NEW: adjustRoll on a damaged roll → 409
+// ═════════════════════════════════════════════════════════════════
+describe('adjustRoll on damaged roll', () => {
+  let rollId;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-TAPE-06');
+    const v = await createTestVendor();
+    const rolls = await receiveRolls(v._id, p._id, 1, 60);
+    rollId = rolls[0].rollId;
+    // Mark damaged before tests run.
+    await req('POST', `/rolls/${rollId}/damage`, { reason: 'Setup damage' });
+  });
+
+  test('adjust on damaged roll → 409', async () => {
+    const r = await req('POST', `/rolls/${rollId}/adjust`, {
+      newLength: 30,
+      reason   : 'Should fail',
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 9. NEW: Two consecutive batches produce consecutive roll IDs
+// ═════════════════════════════════════════════════════════════════
+describe('Consecutive roll IDs across batches', () => {
+  test('2 batches produce consecutive IDs with no gaps', async () => {
+    const p = await createTestProduct('TEST-TAPE-07');
+    const v = await createTestVendor();
+
+    const batch1 = await receiveRolls(v._id, p._id, 2, 50);
+    const batch2 = await receiveRolls(v._id, p._id, 2, 50);
+
+    const allRolls = [...batch1, ...batch2];
+    // Extract the numeric sequence from each rollId (R-000NNN → NNN).
+    const seqs = allRolls
+      .map(r => parseInt(r.rollId.replace('R-', ''), 10))
+      .sort((a, b) => a - b);
+
+    // All 4 IDs must be consecutive (no gaps).
+    for (let i = 1; i < seqs.length; i++) {
+      assert.equal(
+        seqs[i] - seqs[i - 1],
+        1,
+        `Gap between ${seqs[i - 1]} and ${seqs[i]}`
+      );
+    }
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 10. NEW: pricePerMetre stored with 4-decimal precision
+// ═════════════════════════════════════════════════════════════════
+test('pricePerMetre keeps 4 decimals for pricePerRoll=123.4, length=100', async () => {
+  // pricePerMetre = 123.4 / 100 = 1.234 → stored as 1.234 (4 dec)
+  const p = await createTestProduct('TEST-TAPE-08', {
+    purchasePrice: 1.234,   // ₹1.234 per metre
+  });
+  const v = await createTestVendor();
+  const rolls = await receiveRolls(v._id, p._id, 1, 100, {
+    pricePerRoll: 123.4,    // explicit price: 123.4 / 100 = 1.234
+  });
+
+  const r = await req('GET', `/rolls/${rolls[0].rollId}`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+
+  const ppm = r.body.data.pricePerMetre;
+  assert.equal(ppm, 1.234, `Expected 1.234, got ${ppm}`);
+
+  // Must NOT be rounded to 1.23 (2-decimal rounding would lose precision).
+  assert.ok(ppm !== 1.23, 'pricePerMetre was incorrectly rounded to 2 decimals');
+});

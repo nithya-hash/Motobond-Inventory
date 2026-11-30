@@ -2,103 +2,57 @@ const mongoose = require('mongoose');
 const Counter  = require('./Counter');
 
 /**
- * Roll
- * Represents a single physical tape roll in the warehouse.
- * Each Roll tracks its own remaining length so employees can record
- * cuts without losing history of previous cuts on the same roll.
- *
- * Damaged and depleted rolls are retained in the database with their
- * respective status values and are excluded from available-stock
- * queries via the { status: 'available' } filter.
+ * Roll – one physical tape roll.
+ * - remainingLength changes only via atomic findOneAndUpdate (no pre-save hooks).
+ * - Damaged / depleted rolls are NEVER deleted; status filters them out.
+ * - pricePerMetre is stored with 4-decimal precision for accurate value totals.
  */
 const rollSchema = new mongoose.Schema(
   {
-    // Human-readable identifier, e.g. "R-000001".
-    // Auto-generated via the Counter collection before save.
-    rollId: {
-      type    : String,
-      unique  : true,
-      trim    : true,
-      comment : 'Auto-generated in format R-XXXXXX',
-    },
+    // Human-readable ID: "R-000001".
+    // The pre-validate hook only fires when rollId is NOT already set,
+    // so batch inserts (which pre-generate IDs in stockService) skip it safely.
+    rollId: { type: String, unique: true, trim: true },
 
-    product: {
-      type    : mongoose.Schema.Types.ObjectId,
-      ref     : 'Product',
-      required: [true, 'Product reference is required'],
-    },
+    product : { type: mongoose.Schema.Types.ObjectId, ref: 'Product',  required: [true, 'Product is required']  },
+    vendor  : { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor',   required: [true, 'Vendor is required']   },
+    purchase: { type: mongoose.Schema.Types.ObjectId, ref: 'Purchase', required: [true, 'Purchase is required'] },
 
-    vendor: {
-      type    : mongoose.Schema.Types.ObjectId,
-      ref     : 'Vendor',
-      required: [true, 'Vendor reference is required'],
-    },
-
-    purchase: {
-      type    : mongoose.Schema.Types.ObjectId,
-      ref     : 'Purchase',
-      required: [true, 'Purchase reference is required'],
-    },
-
-    // Length in metres at the time the roll was received.
-    originalLength: {
-      type    : Number,
-      required: [true, 'Original length is required'],
-      min     : [0.01, 'Original length must be greater than 0'],
-    },
-
-    // Decremented after each cut; must stay within [0, originalLength].
+    originalLength : { type: Number, required: [true, 'Original length is required'],  min: [0.01, 'Must be > 0'] },
     remainingLength: {
       type    : Number,
       required: [true, 'Remaining length is required'],
-      min     : [0, 'Remaining length cannot be negative'],
+      min     : [0, 'Cannot be negative'],
       validate: {
-        validator(v) {
-          return v <= this.originalLength;
-        },
+        validator(v) { return v <= this.originalLength; },
         message: 'Remaining length cannot exceed original length',
       },
     },
 
-    // Derived field: cost per metre, persisted for quick reporting.
-    // = pricePerRoll / originalLength (set when the roll is created).
-    pricePerMetre: {
-      type   : Number,
-      min    : [0, 'Price per metre cannot be negative'],
-    },
+    // 4-decimal precision so Σ(remaining × pricePerMetre) is accurate.
+    pricePerMetre: { type: Number, min: [0, 'Cannot be negative'], default: 0 },
 
     status: {
-      type    : String,
-      enum    : {
-        values : ['available', 'depleted', 'damaged'],
-        message: 'Status must be one of: available, depleted, damaged',
-      },
-      default : 'available',
+      type   : String,
+      enum   : { values: ['available', 'depleted', 'damaged'], message: 'Invalid status' },
+      default: 'available',
     },
 
-    purchaseDate: {
-      type   : Date,
-      default: Date.now,
-    },
-
-    // Optional batch / lot number from the vendor invoice.
-    batchNo: {
-      type: String,
-      trim: true,
-    },
+    purchaseDate: { type: Date, default: Date.now },
+    batchNo     : { type: String, trim: true },
   },
   { timestamps: true }
 );
 
-// ── Indexes ───────────────────────────────────────────────────────
-// Most common query: "give me available rolls for product X".
 rollSchema.index({ product: 1, status: 1 });
+// Note: { rollId: 1 } index is implied by unique:true above; no duplicate needed.
 
-// ── Pre-validate: auto-generate rollId ───────────────────────────
+// Auto-generate rollId via Counter ONLY when rollId is not already provided.
+// stockService pre-generates IDs for batch inserts → this hook is a no-op for them.
 rollSchema.pre('validate', async function (next) {
   if (this.isNew && !this.rollId) {
     try {
-      const counter = await Counter.findByIdAndUpdate(
+      const counter = await Counter.findOneAndUpdate(
         { _id: 'rollId' },
         { $inc: { seq: 1 } },
         { new: true, upsert: true }
@@ -107,14 +61,6 @@ rollSchema.pre('validate', async function (next) {
     } catch (err) {
       return next(err);
     }
-  }
-  next();
-});
-
-// ── Pre-save: auto-mark depleted rolls ───────────────────────────
-rollSchema.pre('save', function (next) {
-  if (this.remainingLength === 0 && this.status === 'available') {
-    this.status = 'depleted';
   }
   next();
 });
