@@ -6,6 +6,7 @@ const Purchase = require('../models/Purchase');
 const Roll = require('../models/Roll');
 const Transaction = require('../models/Transaction');
 const Counter = require('../models/Counter');
+const Enquiry = require('../models/Enquiry');
 
 const DB_DIR = path.resolve(__dirname, '../../../database');
 const BATCH_SIZE = 250;
@@ -17,6 +18,7 @@ const COLLECTION_MODELS = [
   { name: 'rolls', model: Roll },
   { name: 'transactions', model: Transaction },
   { name: 'counters', model: Counter },
+  { name: 'enquiries', model: Enquiry },
 ];
 
 // Convert ObjectIds and Dates to compact JSON-safe tags so references & timestamps survive round-trip.

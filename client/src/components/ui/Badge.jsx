@@ -14,6 +14,9 @@ const STATUS_MAP = {
   'out of stock': { tone: 'danger', label: 'Out of Stock' },
   depleted:    { tone: 'neutral', label: 'Depleted' },
   inactive:    { tone: 'neutral', label: 'Inactive' },
+  new:         { tone: 'info',    label: 'New' },
+  contacted:   { tone: 'warning', label: 'Contacted' },
+  closed:      { tone: 'neutral', label: 'Closed' },
 };
 
 /**

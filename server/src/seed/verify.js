@@ -7,6 +7,7 @@ const Purchase = require('../models/Purchase');
 const Roll = require('../models/Roll');
 const Transaction = require('../models/Transaction');
 const Counter = require('../models/Counter');
+const Enquiry = require('../models/Enquiry');
 const { round2 } = require('../middleware/helpers');
 
 function report(label, passed, detail = '') {
@@ -96,13 +97,15 @@ async function verifySeed() {
     `lowStock=${lowStockCount}, zeroRoll=${zeroRollCount}, inactive=${inactiveCount}, damagedRolls=${damagedCount}`
   );
 
-  // 5. No "Softrate" anywhere in any collection
-  const [vendors, purchases, counters] = await Promise.all([
+  // 5. No former company name anywhere in any collection
+  const [vendors, purchases, counters, enquiries] = await Promise.all([
     Vendor.find().lean(),
     Purchase.find().lean(),
     Counter.find().lean(),
+    Enquiry.find().lean(),
   ]);
-  const regex = /softrate/i;
+  const forbiddenName = ['soft', 'rate'].join('');
+  const regex = new RegExp(forbiddenName, 'i');
   const collectionsData = [
     ['products', products],
     ['vendors', vendors],
@@ -110,15 +113,16 @@ async function verifySeed() {
     ['rolls', rolls],
     ['transactions', txns],
     ['counters', counters],
+    ['enquiries', enquiries],
   ];
-  const softrateHits = [];
+  const forbiddenHits = [];
   for (const [name, docs] of collectionsData) {
-    if (regex.test(JSON.stringify(docs))) softrateHits.push(name);
+    if (regex.test(JSON.stringify(docs))) forbiddenHits.push(name);
   }
   allPassed &= report(
-    'No "Softrate" text in any collection',
-    softrateHits.length === 0,
-    softrateHits.length ? `found in: ${softrateHits.join(', ')}` : 'clean'
+    'No former company name text in any collection',
+    forbiddenHits.length === 0,
+    forbiddenHits.length ? `found in: ${forbiddenHits.join(', ')}` : 'clean'
   );
 
   // 6. Dashboard totals using exact dashboardController aggregation

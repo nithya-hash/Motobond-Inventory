@@ -1,67 +1,131 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import Seo from '../components/Seo';
-import { Card } from '../components/ui';
+import { ROUTE_SEO_MAP } from '../config/routesSeo';
+import { SITE_CONFIG } from '../config/site';
+import { HeroRollIllustration } from '../components/public/TapeIllustration';
+import CompanyOverviewSection from '../components/public/CompanyOverviewSection';
+import ProductsSection from '../components/public/ProductsSection';
+import IndustriesSection from '../components/public/IndustriesSection';
+import CapabilitiesSection from '../components/public/CapabilitiesSection';
+import ContactSection from '../components/public/ContactSection';
+
+const HOME_SEO = ROUTE_SEO_MAP['/'];
+
+const HERO_JUMP_CARDS = [
+  {
+    label: '01 · Portfolio',
+    title: '12 Tape Categories',
+    desc: 'Foam, acrylic, masking, foil, Kapton, and harness tapes.',
+    to: '/products',
+  },
+  {
+    label: '02 · Applications',
+    title: 'Industries Served',
+    desc: 'Tier 1 & Tier 2 suppliers, OEM badging, and wiring looms.',
+    to: '/industries',
+  },
+  {
+    label: '03 · Converting',
+    title: 'Slitting & Capabilities',
+    desc: 'Bulk rolls, custom length cutting, and batch traceability.',
+    to: '/capabilities',
+  },
+  {
+    label: '04 · Quotations',
+    title: 'Request a Quote',
+    desc: 'Share widths, thicknesses, and roll lengths for pricing.',
+    to: '/contact',
+  },
+];
+
+function buildOrganizationJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: SITE_CONFIG.companyName,
+    url: SITE_CONFIG.siteUrl,
+    description: SITE_CONFIG.description,
+    logo: `${SITE_CONFIG.siteUrl}${SITE_CONFIG.ogImagePath}`,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: SITE_CONFIG.contact.address.street,
+      addressLocality: SITE_CONFIG.contact.address.city,
+      addressRegion: SITE_CONFIG.contact.address.state,
+      postalCode: SITE_CONFIG.contact.address.postalCode,
+      addressCountry: SITE_CONFIG.contact.address.country,
+    },
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        telephone: SITE_CONFIG.contact.phone,
+        email: SITE_CONFIG.contact.email,
+        contactType: 'sales',
+        areaServed: 'IN',
+        availableLanguage: ['English'],
+      },
+    ],
+    sameAs: SITE_CONFIG.socialLinks.map((item) => item.href),
+  };
+}
 
 export default function LandingPage() {
   return (
     <>
       <Seo
-        title="Automotive Adhesive Tape Solutions"
-        description="Motobond Industries supplies precision automotive adhesive tapes to Tier 1 and Tier 2 manufacturers."
+        title={HOME_SEO.title}
+        description={HOME_SEO.description}
+        canonicalPath="/"
+        jsonLd={buildOrganizationJsonLd()}
       />
 
       <section className="mb-hero">
         <div className="container">
-          <p className="mb-hero__eyebrow">Motobond Industries • Tier 1 &amp; Tier 2 Automotive</p>
-          <h1 className="mb-hero__title">
-            Precision automotive adhesive tapes, tracked down to the metre.
-          </h1>
-          <p className="mb-hero__lead">
-            Industrial bonding, harnessing, masking, and surface protection tapes backed by
-            roll-level inventory control.
-          </p>
-          <div className="mb-hero__actions">
-            <Link to="/employee/inventory" className="mb-btn mb-btn--primary mb-btn--lg">
-              Open Employee Portal
-            </Link>
-            <Link to="/admin/dashboard" className="mb-btn mb-btn--hero-outline mb-btn--lg">
-              Open Admin Portal
-            </Link>
+          <div className="mb-hero__grid">
+            <div className="mb-hero__content">
+              <p className="mb-hero__eyebrow">
+                Precision Automotive Adhesive &amp; Converting Systems
+              </p>
+              <h1 className="mb-hero__title">
+                Automotive adhesive tapes engineered for OEM branding, trim, and harness lines.
+              </h1>
+              <p className="mb-hero__lead">
+                Bulk roll supply and custom-cut roll lengths for Tier 1 and Tier 2 automotive
+                suppliers—supporting emblem mounting, paint-shop masking, thermal shielding, and
+                wiring harness assemblies.
+              </p>
+              <div className="mb-hero__actions">
+                <Link to="/contact" className="mb-btn mb-btn--primary mb-btn--lg">
+                  Request a quote
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+                <Link to="/products" className="mb-btn mb-btn--hero-outline mb-btn--lg">
+                  Explore tapes
+                </Link>
+              </div>
+            </div>
+
+            <HeroRollIllustration />
+          </div>
+
+          <div className="mb-hero-strip" aria-label="Quick navigation highlights">
+            {HERO_JUMP_CARDS.map((card) => (
+              <Link key={card.to} to={card.to} className="mb-hero-strip__card">
+                <span className="mb-hero-strip__label">{card.label}</span>
+                <span className="mb-hero-strip__title">{card.title}</span>
+                <span className="mb-hero-strip__desc">{card.desc}</span>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
 
-      <section style={{ padding: 'var(--space-16) 0', backgroundColor: 'var(--bg-subtle)' }}>
-        <div className="container">
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: 'var(--space-6)',
-            }}
-          >
-            <Card title="200+ Automotive Tape SKUs" id="products">
-              <p style={{ color: 'var(--text-secondary)' }}>
-                Foam, acrylic, PET film, aluminium foil, Kapton, and harness tapes engineered for
-                OEM and Tier 1 assembly lines.
-              </p>
-            </Card>
-            <Card title="Roll-Level Traceability" id="capabilities">
-              <p style={{ color: 'var(--text-secondary)' }}>
-                Every incoming roll receives a unique Roll ID and tracks exact remaining metres
-                after every slitting or cutting job.
-              </p>
-            </Card>
-            <Card title="Direct Portal Access" id="contact">
-              <p style={{ color: 'var(--text-secondary)' }}>
-                Use the Employee Portal for floor receiving and cutting, or the Admin Portal for
-                dashboard KPIs, products, and vendors.
-              </p>
-            </Card>
-          </div>
-        </div>
-      </section>
+      <CompanyOverviewSection compact />
+      <ProductsSection mode="summary" headingLevel="h2" />
+      <IndustriesSection mode="summary" headingLevel="h2" />
+      <CapabilitiesSection mode="summary" headingLevel="h2" />
+      <ContactSection mode="summary" headingLevel="h2" />
     </>
   );
 }

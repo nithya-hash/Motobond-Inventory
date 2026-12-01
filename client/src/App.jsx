@@ -6,6 +6,10 @@ import { Skeleton, ToastProvider } from './components/ui';
 const PublicLayout = lazy(() => import('./layouts/PublicLayout'));
 const PortalLayout = lazy(() => import('./layouts/PortalLayout'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const ProductsPage = lazy(() => import('./pages/ProductsPage'));
+const IndustriesPage = lazy(() => import('./pages/IndustriesPage'));
+const CapabilitiesPage = lazy(() => import('./pages/CapabilitiesPage'));
+const ContactPage = lazy(() => import('./pages/ContactPage'));
 const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage'));
 const AddStockPage = lazy(() => import('./pages/inventory/AddStockPage'));
 const CutTapePage = lazy(() => import('./pages/inventory/CutTapePage'));
@@ -14,6 +18,7 @@ const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage')
 const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'));
 const AdminVendorsPage = lazy(() => import('./pages/admin/AdminVendorsPage'));
 const AdminVendorDetailPage = lazy(() => import('./pages/admin/AdminVendorDetailPage'));
+const AdminEnquiriesPage = lazy(() => import('./pages/admin/AdminEnquiriesPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function PageFallback() {
@@ -34,6 +39,11 @@ export default function App() {
             <Routes>
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<LandingPage />} />
+                <Route path="/products" element={<ProductsPage />} />
+                <Route path="/industries" element={<IndustriesPage />} />
+                <Route path="/capabilities" element={<CapabilitiesPage />} />
+                <Route path="/contact" element={<ContactPage />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
 
               <Route path="/employee" element={<PortalLayout portal="employee" />}>
@@ -54,9 +64,8 @@ export default function App() {
                 <Route path="products" element={<AdminProductsPage />} />
                 <Route path="vendors" element={<AdminVendorsPage />} />
                 <Route path="vendors/:id" element={<AdminVendorDetailPage />} />
+                <Route path="enquiries" element={<AdminEnquiriesPage />} />
               </Route>
-
-              <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Suspense>
         </BrowserRouter>

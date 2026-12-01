@@ -6,9 +6,20 @@ const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 
-// ── CORS: origin from env, default to Vite dev server ────────────
+// Trust the first reverse proxy in production so req.ip reflects the client IP.
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
+// ── CORS: comma-separated origins from env, default to Vite dev server ──
+const rawOrigins = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const allowedOrigins = rawOrigins
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin     : process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  origin     : allowedOrigins.length > 0 ? allowedOrigins : ['http://localhost:5173'],
   credentials: true,
 }));
 
@@ -37,6 +48,7 @@ app.use('/api/stock',        require('./routes/stockRoutes'));
 app.use('/api/rolls',        require('./routes/rollRoutes'));
 app.use('/api/transactions', require('./routes/transactionRoutes'));
 app.use('/api/dashboard',    require('./routes/dashboardRoutes'));
+app.use('/api/enquiries',    require('./routes/enquiryRoutes'));
 
 // ── 404 ───────────────────────────────────────────────────────────
 app.use((req, res) => {

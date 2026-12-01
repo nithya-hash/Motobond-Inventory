@@ -43,6 +43,7 @@ after(async () => {
   const Roll        = mongoose.model('Roll');
   const Transaction = mongoose.model('Transaction');
   const Purchase    = mongoose.model('Purchase');
+  const Enquiry     = mongoose.model('Enquiry');
 
   const products = await Product.find({ sku: /^TEST-/ });
   const pids     = products.map(p => p._id);
@@ -51,6 +52,7 @@ after(async () => {
   await Purchase.deleteMany({});
   await Product.deleteMany({ sku: /^TEST-/ });
   await Vendor.deleteMany({ name: /^TEST-VENDOR/ });
+  await Enquiry.deleteMany({ $or: [{ name: /^TEST-/ }, { company: /^TEST-/ }] });
 
   await mongoose.disconnect();
   await new Promise(resolve => server.close(resolve));
@@ -537,5 +539,64 @@ describe('Targeted server validation & update fixes', () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.data.minStockLevel, 75);
     assert.equal(r.body.data.injectedField, undefined);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 13. Public Enquiries API
+// ═════════════════════════════════════════════════════════════════
+describe('Enquiries API', () => {
+  let createdId;
+
+  test('valid enquiry → 201 and stored with status new', async () => {
+    const r = await req('POST', '/enquiries', {
+      name    : 'TEST-Buyer One',
+      company : 'TEST-Automotive Tier 1 Ltd',
+      email   : 'buyer@test-auto.example.com',
+      phone   : '+91-98000-00001',
+      interest: 'Double-Sided Foam Tape',
+      message : 'Requesting bulk roll pricing for 19mm x 1.0mm emblem mounting foam tape.',
+      website : '',
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.data.status, 'new');
+    assert.equal(r.body.data.company, 'TEST-Automotive Tier 1 Ltd');
+    createdId = r.body.data._id;
+  });
+
+  test('invalid email → 400 with field error', async () => {
+    const r = await req('POST', '/enquiries', {
+      name   : 'TEST-Buyer Two',
+      company: 'TEST-Automotive Tier 2 Ltd',
+      email  : 'not-a-valid-email',
+      message: 'Need masking tape specifications for paint line.',
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.ok(r.body.errors?.some(e => e.field === 'email'), JSON.stringify(r.body));
+  });
+
+  test('honeypot filled → rejected with 400', async () => {
+    const r = await req('POST', '/enquiries', {
+      name   : 'TEST-Bot',
+      company: 'TEST-Bot Co',
+      email  : 'bot@example.com',
+      message: 'Automated spam submission that should be rejected.',
+      website: 'https://spam.example.com',
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+  });
+
+  test('GET /enquiries returns newest first and supports status & search filters', async () => {
+    const r = await req('GET', '/enquiries?status=new&search=TEST-Automotive');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(Array.isArray(r.body.data));
+    assert.ok(r.body.data.some(item => item._id === createdId));
+    assert.ok(typeof r.body.meta?.newCount === 'number');
+  });
+
+  test('PATCH /enquiries/:id/status updates status → 200', async () => {
+    const r = await req('PATCH', `/enquiries/${createdId}/status`, { status: 'contacted' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.status, 'contacted');
   });
 });

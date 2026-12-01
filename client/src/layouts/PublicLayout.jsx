@@ -1,18 +1,35 @@
-import React, { useState } from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
-import Seo from '../components/Seo';
+import { TAPE_CATEGORIES } from '../config/catalog';
+import { SITE_CONFIG } from '../config/site';
+import '../styles/public.css';
+
+const PUBLIC_NAV_LINKS = [
+  { to: '/', label: 'Home', end: true },
+  { to: '/products', label: 'Products' },
+  { to: '/industries', label: 'Industries' },
+  { to: '/capabilities', label: 'Capabilities' },
+  { to: '/contact', label: 'Contact' },
+];
+
+const FOOTER_PRODUCTS = TAPE_CATEGORIES.slice(0, 6);
 
 export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    setMenuOpen(false);
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  const navLinkClass = ({ isActive }) =>
+    `mb-public-nav__link ${isActive ? 'mb-public-nav__link--active' : ''}`.trim();
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Seo
-        title="Automotive Adhesive Tape Solutions"
-        description="Motobond Industries supplies precision automotive adhesive tapes to Tier 1 and Tier 2 manufacturers."
-      />
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -21,14 +38,20 @@ export default function PublicLayout() {
         <div className="container mb-public-header__inner">
           <Link to="/" className="mb-brand">
             <BrandMark />
-            <span>Motobond Industries</span>
+            <span>{SITE_CONFIG.companyName}</span>
           </Link>
 
           <nav className="mb-public-nav" aria-label="Primary">
-            <a href="#products" className="mb-public-nav__link">Products</a>
-            <a href="#industries" className="mb-public-nav__link">Industries</a>
-            <a href="#capabilities" className="mb-public-nav__link">Capabilities</a>
-            <a href="#contact" className="mb-public-nav__link">Contact</a>
+            {PUBLIC_NAV_LINKS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={navLinkClass}
+              >
+                {item.label}
+              </NavLink>
+            ))}
           </nav>
 
           <div className="mb-public-actions">
@@ -45,40 +68,46 @@ export default function PublicLayout() {
             className="mb-mobile-toggle"
             onClick={() => setMenuOpen((o) => !o)}
             aria-expanded={menuOpen}
+            aria-controls="public-mobile-drawer"
             aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           >
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
           </button>
         </div>
 
         {menuOpen && (
-          <nav className="mb-public-drawer" aria-label="Mobile navigation">
-            <a href="#products" className="mb-public-nav__link" onClick={() => setMenuOpen(false)}>
-              Products
-            </a>
-            <a href="#industries" className="mb-public-nav__link" onClick={() => setMenuOpen(false)}>
-              Industries
-            </a>
-            <a href="#capabilities" className="mb-public-nav__link" onClick={() => setMenuOpen(false)}>
-              Capabilities
-            </a>
-            <a href="#contact" className="mb-public-nav__link" onClick={() => setMenuOpen(false)}>
-              Contact
-            </a>
-            <Link
-              to="/employee/inventory"
-              className="mb-btn mb-btn--secondary"
-              onClick={() => setMenuOpen(false)}
-            >
-              Employee Portal
-            </Link>
-            <Link
-              to="/admin/dashboard"
-              className="mb-btn mb-btn--primary"
-              onClick={() => setMenuOpen(false)}
-            >
-              Admin Portal
-            </Link>
+          <nav
+            id="public-mobile-drawer"
+            className="mb-public-drawer"
+            aria-label="Mobile navigation"
+          >
+            {PUBLIC_NAV_LINKS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={navLinkClass}
+                onClick={() => setMenuOpen(false)}
+              >
+                {item.label}
+              </NavLink>
+            ))}
+            <div className="mb-public-drawer__actions">
+              <Link
+                to="/employee/inventory"
+                className="mb-btn mb-btn--secondary"
+                onClick={() => setMenuOpen(false)}
+              >
+                Employee Portal
+              </Link>
+              <Link
+                to="/admin/dashboard"
+                className="mb-btn mb-btn--primary"
+                onClick={() => setMenuOpen(false)}
+              >
+                Admin Portal
+              </Link>
+            </div>
           </nav>
         )}
       </header>
@@ -89,35 +118,74 @@ export default function PublicLayout() {
 
       <footer className="mb-public-footer">
         <div className="container">
-          <div className="mb-public-footer__grid">
+          <div className="mb-public-footer__grid mb-public-footer__grid--4">
             <div>
               <div className="mb-brand" style={{ color: '#FFFFFF', marginBottom: 'var(--space-3)' }}>
                 <BrandMark />
-                <span>Motobond Industries</span>
+                <span>{SITE_CONFIG.companyName}</span>
               </div>
-              <p style={{ color: 'var(--text-on-ink-muted)', maxWidth: 360, fontSize: 14 }}>
-                Precision automotive adhesive tapes and roll-level converting solutions for Tier 1 and Tier 2 suppliers.
+              <p className="mb-public-footer__desc">
+                {SITE_CONFIG.description}
               </p>
+              <div className="mb-public-footer__contact">
+                <div>
+                  <a href={`mailto:${SITE_CONFIG.contact.email}`}>{SITE_CONFIG.contact.email}</a>
+                </div>
+                <div>
+                  <a href={SITE_CONFIG.contact.phoneHref} className="tabular-nums">
+                    {SITE_CONFIG.contact.phone}
+                  </a>
+                </div>
+                <div>{SITE_CONFIG.contact.address.formatted}</div>
+              </div>
             </div>
+
+            <div>
+              <h2 className="mb-public-footer__heading">Quick Links</h2>
+              <ul className="mb-public-footer__links">
+                {PUBLIC_NAV_LINKS.map((item) => (
+                  <li key={item.to}>
+                    <Link to={item.to}>{item.label}</Link>
+                  </li>
+                ))}
+                <li>
+                  <a href="/sitemap.xml">Sitemap</a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h2 className="mb-public-footer__heading">Products</h2>
+              <ul className="mb-public-footer__links">
+                {FOOTER_PRODUCTS.map((cat) => (
+                  <li key={cat.id}>
+                    <Link to={`/products#${cat.id}`}>{cat.name}</Link>
+                  </li>
+                ))}
+                <li>
+                  <Link to="/products">View all 12 categories</Link>
+                </li>
+              </ul>
+            </div>
+
             <div>
               <h2 className="mb-public-footer__heading">Portals</h2>
               <ul className="mb-public-footer__links">
-                <li><Link to="/employee/inventory">Employee Portal</Link></li>
-                <li><Link to="/admin/dashboard">Admin Portal</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h2 className="mb-public-footer__heading">Company</h2>
-              <ul className="mb-public-footer__links">
-                <li><a href="#products">Tape Categories</a></li>
-                <li><a href="#capabilities">Capabilities</a></li>
-                <li><a href="#contact">Contact</a></li>
+                <li>
+                  <Link to="/employee/inventory">Employee Portal</Link>
+                </li>
+                <li>
+                  <Link to="/admin/dashboard">Admin Portal</Link>
+                </li>
               </ul>
             </div>
           </div>
+
           <div className="mb-public-footer__bottom">
-            <span>© {new Date().getFullYear()} Motobond Industries. All rights reserved.</span>
-            <span>Automotive Adhesive &amp; Tape Solutions</span>
+            <span>
+              &copy; {new Date().getFullYear()} {SITE_CONFIG.companyName}. All rights reserved.
+            </span>
+            <span>{SITE_CONFIG.tagline}</span>
           </div>
         </div>
       </footer>

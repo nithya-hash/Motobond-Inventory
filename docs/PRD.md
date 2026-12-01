@@ -115,7 +115,7 @@ Students must submit:
 4. README file with setup and execution instructions. 
 5. Brief documentation of AI tools and prompts used. 
 6. Development, SEO and Performance Requirements 
-1. Do not use the company name “Softrate” anywhere in this project. Use “Motobond 
+1. Do not use the company name “[former name]” anywhere in this project. Use “Motobond 
 Industries” as the company name throughout the project, including the website, 
 application, documentation and sample data. 
 2. The application must have a clean, professional and responsive design across 

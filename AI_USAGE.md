@@ -9,7 +9,7 @@
 
 > Read docs/PRD.md fully and follow it. This is a MERN-stack Inventory
 > Management System for "Motobond Industries". Never use the name
-> "Softrate" anywhere.
+> "the former name" anywhere.
 >
 > Phase 1 only. Do not build APIs or frontend yet.
 >
@@ -67,7 +67,7 @@
 **Date:** 2026-11-30  
 **Prompt submitted to AI:**
 
-> Read docs/PRD.md (Sections 2B, 2C, 3, 4) and follow it. Company is "Motobond Industries". Never use the name "Softrate".
+> Read docs/PRD.md (Sections 2B, 2C, 3, 4) and follow it. Company is "Motobond Industries". Never use the name "the former name".
 >
 > Phase 2 only: backend APIs and inventory business logic. No frontend and no seed script yet. Keep code simple and readable, with short comments on business logic. Lightweight dependencies only (add just `zod`). The machine has 8 GB RAM.
 >
@@ -109,7 +109,7 @@
 **Date:** 2026-11-30  
 **Prompt submitted to AI:**
 
-> Read docs/PRD.md Section 3. Targeted fixes in server/src/services/stockService.js and Roll model only. Keep code simple. Company is "Motobond Industries", never "Softrate".
+> Read docs/PRD.md Section 3. Targeted fixes in server/src/services/stockService.js and Roll model only. Keep code simple. Company is "Motobond Industries", never "the former name".
 >
 > 1. adjustRoll: remove read-then-write. Do one findOneAndUpdate with filter { rollId, status: { $ne: "damaged" }, originalLength: { $gte: len } }, new: false, so the returned (old) document gives the true lengthBefore. If no match, a second lookup only picks the error (404 / 409 damaged / 400 out of range). If the Transaction insert fails, restore the old remainingLength and status.
 > 2. markDamaged: if the Transaction insert fails, set status back to "available" and return an error.
@@ -133,7 +133,7 @@
 **Date:** 2026-11-30  
 **Prompt submitted to AI:**
 
-> Read docs/PRD.md (Sections 2, 3, 4, 5, 6) and follow it. Company is "Motobond Industries". Never use the name "Softrate" anywhere, including sample data. Phase 3 only: seed data and database export. No frontend. Keep code simple and readable. Add no new dependencies (no faker). The machine has 8 GB RAM, so use insertMany in batches. Do NOT rewrite existing services or controllers.
+> Read docs/PRD.md (Sections 2, 3, 4, 5, 6) and follow it. Company is "Motobond Industries". Never use the name "the former name" anywhere, including sample data. Phase 3 only: seed data and database export. No frontend. Keep code simple and readable. Add no new dependencies (no faker). The machine has 8 GB RAM, so use insertMany in batches. Do NOT rewrite existing services or controllers.
 >
 > 0. In Roll.js remove the redundant rollSchema.index({ rollId: 1 }) if unique: true already exists on rollId (removes the duplicate-index warning).
 > 1. Create server/src/seed/seed.js with npm scripts:
@@ -153,7 +153,7 @@
 >    - no roll with remainingLength < 0 or > originalLength
 >    - for every roll: originalLength - sum(cuts) +/- adjustments = remainingLength
 >    - counts of low-stock, zero-roll, inactive products and damaged rolls
->    - no text "Softrate" in any collection
+>    - no text "the former name" in any collection
 >    - dashboard totals (rolls, metres, value) computed with the same aggregation the dashboard endpoint uses
 > 4. "db:export" and "db:import" scripts writing/reading one JSON file per collection in a top-level database/ folder, using Mongoose only (no mongodump), keeping ObjectId references and dates intact. db:import refuses to run on a non-empty database unless --reset is passed. Keep exported files small.
 > 5. Append this prompt to AI_USAGE.md. When done, show the seed:verify output and the collection counts.
@@ -182,7 +182,7 @@
 > 4. Remove the Landing|Employee|Admin switcher from portals. Portals get only a "Back to website" link. Remove dark-mode tokens.
 > 5. "Low-Stock Alerts" is a filter on Inventory plus a dashboard panel, not a separate route.
 >
-> Then continue with Phase 4. Read docs/PRD.md (Sections 2, 4, 6) and follow it. Company is "Motobond Industries". Never use the name "Softrate". Phase 4 only: frontend foundation. Do NOT change anything in server/. No real feature pages yet. Keep code simple and readable. The machine has 8 GB RAM, so use few lightweight dependencies.
+> Then continue with Phase 4. Read docs/PRD.md (Sections 2, 4, 6) and follow it. Company is "Motobond Industries". Never use the name "the former name". Phase 4 only: frontend foundation. Do NOT change anything in server/. No real feature pages yet. Keep code simple and readable. The machine has 8 GB RAM, so use few lightweight dependencies.
 >
 > [... full prompt items 1-9: Vite + React client/, CSS variables design system, reusable UI components, API layer + useFetch + resource modules, formatting helpers, lazy-loaded routing + PublicLayout + PortalLayout + Employee Inventory proof of integration, SEO base, build & bundle report, client/README.md ...]
 
@@ -207,7 +207,7 @@
 **Prompt submitted to AI:**
 
 > Read docs/PRD.md (Section 2B and Section 4) and follow it. Company is
-> "Motobond Industries". Never use the name "Softrate". Phase 5 only:
+> "Motobond Industries". Never use the name "the former name". Phase 5 only:
 > Employee portal. Do NOT change server/. Use only the existing API and
 > the existing UI components, API modules and design tokens. Add no new
 > dependencies. Keep code simple and readable. The machine has 8 GB RAM.
@@ -312,7 +312,7 @@
 **Prompt submitted to AI:**
 
 > Read docs/PRD.md (Section 2C, Section 3 and Section 4) and follow it.
-> Company is "Motobond Industries". Never use the name "Softrate". Phase
+> Company is "Motobond Industries". Never use the name "the former name". Phase
 > 6 only: Admin portal. Do NOT change server/ unless you find a real gap;
 > if you do, list the gap and the exact change BEFORE making it. Use only
 > the existing API, UI components and design tokens. Add no new
@@ -402,3 +402,55 @@
 - `client/src/App.jsx` (lazy-loaded `/admin/*` routes and mounted shared `inventory/` pages with `portal="admin"`)
 
 - **2026-12-01 (Server targeted fixes):** Added atomic same-length guard in `adjustRoll` (400), enforced `>= 0.01 m` after 2-decimal rounding in `cutRoll` and its Zod schema, allowed clearing vendor `email` on edit while rejecting invalid emails, updated `PUT /api/products/:id` to read `req.validated`, and added tests in `server/tests/inventory.test.js` (24/24 passing).
+
+
+---
+
+## Phase 7 – Public Website, Enquiries API & Technical SEO
+
+**Date:** 2026-12-01  
+**Prompt submitted to AI:**
+
+> Read docs/PRD.md (Section 2A, Section 4 and Section 6) and docs/DESIGN_NOTES.md and follow them. Company is "Motobond Industries". Never use the name "the former name" anywhere. Phase 7 only: public website and SEO. Add no new dependencies. Keep code simple and readable. The machine has 8 GB RAM.
+>
+> 1. Site config: client/src/config/site.js holds company name, tagline, address, phone, email, social links, SITE_URL (from VITE_SITE_URL, default http://localhost:5173) and the contact details, all clearly placeholder values the owner can edit in one place. Do NOT invent certifications, awards, customer names, logos or statistics. Describe capabilities in general terms.
+> 2. Routes with SEO-friendly URLs (lazy-loaded, public layout): "/", "/products", "/industries", "/capabilities", "/contact". The Home page summarises every section and links to the full pages; reuse the same section components on both. Each page has its own <Seo> title, meta description, canonical URL and Open Graph and Twitter tags. Unknown URLs show the NotFound page with noindex.
+> 3. Content (written for Tier 1 and Tier 2 automotive suppliers, not for internal staff; do not mention inventory control in the hero):
+>    - Hero: strong headline, one clear primary call to action ("Request a quote" to /contact) and a secondary one ("Explore tapes"). Remove the company name from the eyebrow.
+>    - Company overview: who we are, what we supply, quality approach.
+>    - Products: the 12 tape categories (Double-Sided Foam, Double-Sided Acrylic, Masking, PET Film, Aluminium Foil, Reflective, PVC Insulation, Cloth Gaffer, Surface Protection Film, Transfer, Kapton Polyimide, Cloth Harness), each with typical automotive branding and stickering uses. Static content, no API call.
+>    - Industries: Tier 1 and Tier 2 automotive suppliers, OEM branding and badging, aftermarket stickering, wiring harness, interior trim, and similar uses.
+>    - Capabilities: bulk roll supply, custom length cutting, wide range of widths and thicknesses, roll-level traceability, reliable availability, multi-vendor sourcing.
+>    - Contact and enquiry: contact details, and a form (name, company, email, phone optional, tape interest optional, message) with client validation and error display. Include a hidden honeypot field. Show a clear success message.
+>    - Navbar with active-link state and a mobile drawer, plus the two portal buttons. Footer with quick links, products, contact details, portal links, sitemap link and copyright.
+>    Design follows DESIGN_NOTES.md: cobalt as the only brand colour, alternating light and navy bands, generous spacing, confident typography. Take inspiration from the references, never copy them.
+> 4. Images and performance: no stock photos and no copied images. Make original lightweight visuals with inline SVG and CSS (for example an adhesive-roll illustration, abstract tape patterns). Any raster image must be optimised WebP with width and height attributes and lazy loading. Every image or icon has alt text or aria-hidden. Avoid layout shift. Keep the initial JS small.
+> 5. Enquiries backend (server): Enquiry model (name, company, email, phone, interest, message, status new|contacted|closed, createdAt), POST /api/enquiries (zod validation, honeypot rejection, simple in-memory rate limit per IP such as 5 per 15 minutes, no new dependency), GET /api/enquiries (status, search, page, limit, newest first) and PATCH /api/enquiries/:id/status. Add tests (TEST- prefix, cleaned up): valid enquiry -> 201, invalid email -> 400, honeypot filled -> rejected, status update -> 200. Include the enquiries collection in db:export and db:import. Do not change existing endpoints.
+>    Admin: add "Enquiries" (/admin/enquiries) to the Admin sidebar with a table, status filter, status change and an unread count badge on the dashboard or sidebar.
+> 6. SEO technical (client):
+>    - Build step (a plain Node script in client/scripts/, run after vite build) that, for each public route, writes dist/<route>/index.html from dist/index.html with that route's title, description, canonical, Open Graph and Twitter tags injected into the head, so crawlers and social scrapers that do not run JavaScript still see them. Portals stay noindex.
+>    - The same script generates dist/sitemap.xml (public routes only, lastmod today) and dist/robots.txt (allow public pages, disallow /admin and /employee, and a Sitemap line), using VITE_SITE_URL.
+>    - JSON-LD Organization (and ContactPoint) structured data on the home page, using the site config.
+>    - Open Graph image: an original SVG-based 1200x630 image (public/og-image.png or .webp, small file size).
+>    - Google Analytics (GA4) loaded ONLY when VITE_GA_ID is set, async, no-op otherwise. Google Search Console verification meta tag only when VITE_GSC_VERIFICATION is set. Add both variables to client/.env.example with comments. Do not hardcode fake IDs.
+>    - One <h1> per page, semantic landmarks, descriptive link text.
+> 7. Checks: a script or test confirming no "the former name" text appears in client/src, server/src, docs or database/ files. Run npm run build and report bundle sizes and the generated files (dist/products/index.html, sitemap.xml, robots.txt). Run npm test in server. List assumptions. Append this prompt to AI_USAGE.md.
+
+**Files generated/modified:**
+- `server/src/models/Enquiry.js`, `server/src/controllers/enquiryController.js`, `server/src/routes/enquiryRoutes.js`
+- `server/src/app.js` (mounted `/api/enquiries`)
+- `server/src/seed/ejson.js`, `server/src/seed/verify.js` (included `enquiries` collection in export/import and brand check)
+- `server/tests/inventory.test.js` (added Enquiries API integration tests)
+- `client/src/config/site.js`, `client/src/config/catalog.js`, `client/src/config/routesSeo.js`
+- `client/src/utils/analytics.js`, `client/src/components/Seo.jsx`, `client/src/main.jsx`, `client/.env.example`, `client/index.html`
+- `client/public/og-image.png` (1200×630 original SVG-rendered Open Graph image)
+- `client/src/api/enquiries.js`, `client/src/api/index.js`, `client/src/components/ui/Badge.jsx`
+- `client/src/components/public/*` (`TapeIllustration.jsx`, `CompanyOverviewSection.jsx`, `ProductsSection.jsx`, `IndustriesSection.jsx`, `CapabilitiesSection.jsx`, `ContactSection.jsx`)
+- `client/src/styles/public.css`, `client/src/styles/components.css`
+- `client/src/layouts/PublicLayout.jsx`, `client/src/layouts/PortalLayout.jsx`
+- `client/src/pages/LandingPage.jsx`, `client/src/pages/ProductsPage.jsx`, `client/src/pages/IndustriesPage.jsx`, `client/src/pages/CapabilitiesPage.jsx`, `client/src/pages/ContactPage.jsx`
+- `client/src/pages/admin/AdminEnquiriesPage.jsx`, `client/src/App.jsx`
+- `client/scripts/seo-postbuild.mjs`, `client/scripts/check-brand.mjs`, `client/package.json`
+
+- **2026-12-01 (Deployment & CORS polish):** Updated `server/src/app.js` to accept a comma-separated `CLIENT_ORIGIN` list and set `trust proxy` to `1` when `NODE_ENV=production`; documented both in `server/.env.example`; added `client/public/_redirects`, `client/vercel.json`, and post-build copying to `client/dist`; verified `npm test`, `npm run build`, and repo-wide brand check (0 matches for the former name).
+

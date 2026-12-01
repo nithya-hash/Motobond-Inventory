@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,12 +6,14 @@ import {
   Building2,
   History,
   LayoutDashboard,
+  Mail,
   Menu,
   PackagePlus,
   Scissors,
   Tags,
   X,
 } from 'lucide-react';
+import { listEnquiries } from '../api';
 import BrandMark from '../components/BrandMark';
 import Seo from '../components/Seo';
 
@@ -30,13 +32,39 @@ const ADMIN_LINKS = [
   { to: '/admin/history', label: 'Stock History', icon: History },
   { to: '/admin/products', label: 'Products', icon: Tags },
   { to: '/admin/vendors', label: 'Vendors', icon: Building2 },
+  { to: '/admin/enquiries', label: 'Enquiries', icon: Mail, showUnread: true },
 ];
 
 export default function PortalLayout({ portal = 'employee' }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadEnquiries, setUnreadEnquiries] = useState(0);
   const isAdmin = portal === 'admin';
   const portalTitle = isAdmin ? 'Admin Portal' : 'Employee Portal';
   const links = isAdmin ? ADMIN_LINKS : EMPLOYEE_LINKS;
+
+  const loadUnreadCount = useCallback(async (signal) => {
+    if (!isAdmin) return;
+    try {
+      const { meta } = await listEnquiries({ status: 'new', limit: 1 }, { signal });
+      setUnreadEnquiries(meta?.newCount ?? meta?.total ?? 0);
+    } catch {
+      // Non-blocking badge fetch; ignore transient failures or aborts.
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    const controller = new AbortController();
+    loadUnreadCount(controller.signal);
+
+    const handleRefresh = () => loadUnreadCount();
+    window.addEventListener('mb:enquiries-updated', handleRefresh);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener('mb:enquiries-updated', handleRefresh);
+    };
+  }, [isAdmin, loadUnreadCount]);
 
   return (
     <div className="mb-portal-shell">
@@ -66,7 +94,7 @@ export default function PortalLayout({ portal = 'employee' }) {
         </div>
 
         <nav className="mb-portal-nav">
-          {links.map(({ to, label, icon: Icon }) => (
+          {links.map(({ to, label, icon: Icon, showUnread }) => (
             <NavLink
               key={to}
               to={to}
@@ -76,7 +104,12 @@ export default function PortalLayout({ portal = 'employee' }) {
               }
             >
               <Icon size={18} aria-hidden="true" />
-              <span>{label}</span>
+              <span style={{ flex: 1 }}>{label}</span>
+              {showUnread && unreadEnquiries > 0 && (
+                <span className="mb-portal-nav__badge tabular-nums" aria-label={`${unreadEnquiries} unread`}>
+                  {unreadEnquiries}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
