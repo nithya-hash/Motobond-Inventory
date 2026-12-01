@@ -1,0 +1,21 @@
+{
+  "name": "motobond-inventory",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Motobond Industries – Automotive Tape Inventory Management System & Company Website",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test": "npm --prefix server test",
+    "seed": "npm --prefix server run seed",
+    "seed:reset": "npm --prefix server run seed:reset",
+    "seed:verify": "npm --prefix server run seed:verify",
+    "db:export": "npm --prefix server run db:export",
+    "db:import": "npm --prefix server run db:import",
+    "check:brand": "npm --prefix client run check:brand"
+  },
+  "author": "Motobond Industries",
+  "license": "ISC"
+}

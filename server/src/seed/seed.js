@@ -7,10 +7,11 @@ const Purchase = require('../models/Purchase');
 const Roll = require('../models/Roll');
 const Transaction = require('../models/Transaction');
 const Counter = require('../models/Counter');
+const Enquiry = require('../models/Enquiry');
 const { round2 } = require('../middleware/helpers');
 const { verifySeed } = require('./verify');
 
-const COLLECTIONS = ['products', 'vendors', 'purchases', 'rolls', 'transactions', 'counters'];
+const COLLECTIONS = ['products', 'vendors', 'purchases', 'rolls', 'transactions', 'counters', 'enquiries'];
 const BATCH_SIZE = 250;
 
 function round4(n) {
@@ -54,6 +55,7 @@ async function dropAppCollections() {
     Roll.createIndexes(),
     Transaction.createIndexes(),
     Counter.createIndexes(),
+    Enquiry.createIndexes(),
   ]);
 }
 
@@ -582,6 +584,61 @@ function applyUsageAndBuildTransactions(products, rolls, rng, anchorEnd) {
   return extraTxns;
 }
 
+function buildEnquiries(anchorEnd) {
+  const specs = [
+    {
+      name: 'Rohan Mehta',
+      company: 'Kalyani Tier-1 Interior Trim Systems',
+      email: 'rohan.mehta@example.com',
+      phone: '+91-98230-11220',
+      interest: 'Double-Sided Acrylic Tape',
+      message: 'Requesting sample rolls (19mm x 0.8mm) and bulk pricing for exterior emblem and trim mounting.',
+      status: 'new',
+      daysAgo: 1,
+    },
+    {
+      name: 'Sneha Iyer',
+      company: 'Sundaram Harness Assemblies Pvt. Ltd.',
+      email: 'sneha.iyer@example.com',
+      phone: '+91-98402-77410',
+      interest: 'Cloth Harness Tape',
+      message: 'Looking for custom 25m slit rolls of abrasion-resistant cloth harness tape for engine-bay wire looms.',
+      status: 'new',
+      daysAgo: 3,
+    },
+    {
+      name: 'Arjun Deshpande',
+      company: 'Pinnacle Automotive Graphics',
+      email: 'arjun.deshpande@example.com',
+      phone: '+91-98205-66318',
+      interest: 'Surface Protection Film',
+      message: 'Need monthly supply quote for 50mm surface protection film to mask painted bumper fascias in transit.',
+      status: 'contacted',
+      daysAgo: 7,
+    },
+    {
+      name: 'Kavita Krishnan',
+      company: 'Nava Mobility EV Components',
+      email: 'kavita.krishnan@example.com',
+      phone: '',
+      interest: 'Kapton (Polyimide) Tape',
+      message: 'Completed trial qualification on 12mm polyimide tape for battery pack busbar insulation.',
+      status: 'closed',
+      daysAgo: 12,
+    },
+  ];
+
+  return specs.map(({ daysAgo, ...rest }) => {
+    const dt = new Date(anchorEnd.getTime() - daysAgo * 86400000);
+    return {
+      _id: new mongoose.Types.ObjectId(),
+      ...rest,
+      createdAt: dt,
+      updatedAt: dt,
+    };
+  });
+}
+
 async function main() {
   const isReset = process.argv.includes('--reset');
   await connectDB();
@@ -617,6 +674,7 @@ async function main() {
     anchorEnd
   );
   const extraTxns = applyUsageAndBuildTransactions(products, rolls, rng, anchorEnd);
+  const enquiries = buildEnquiries(anchorEnd);
 
   // Strip internal helper property _bucket before inserting.
   const cleanProducts = products.map(({ _bucket, ...rest }) => rest);
@@ -629,6 +687,7 @@ async function main() {
   await insertInBatches(Purchase, purchases);
   await insertInBatches(Roll, cleanRolls);
   await insertInBatches(Transaction, allTxns);
+  await insertInBatches(Enquiry, enquiries);
 
   await Counter.findOneAndUpdate(
     { _id: 'rollId' },
@@ -639,7 +698,7 @@ async function main() {
   console.log(
     `Seeded: ${vendors.length} vendors, ${cleanProducts.length} products, ` +
     `${purchases.length} purchases, ${cleanRolls.length} rolls, ` +
-    `${allTxns.length} transactions (Counter rollId=${rollSeq}).`
+    `${allTxns.length} transactions, ${enquiries.length} enquiries (Counter rollId=${rollSeq}).`
   );
 
   const ok = await verifySeed();

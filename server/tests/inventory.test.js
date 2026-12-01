@@ -1,10 +1,10 @@
 /**
  * inventory.test.js
- * Phase 2 + Phase 2.1 (targeted fixes) integration tests.
- * Uses Node's built-in test runner (node:test) + native fetch.
+ * Integration tests using Node's built-in test runner (node:test) + native fetch.
  * Run: npm test  →  node --test tests/inventory.test.js
  *
- * All test data uses a "TEST-" SKU prefix and is deleted in after().
+ * Uses an isolated "<name>_test" database (derived from MONGODB_URI or set via
+ * MONGODB_URI_TEST) and only deletes documents created by the test suite.
  */
 'use strict';
 
@@ -13,13 +13,122 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') }
 const { test, before, after, describe } = require('node:test');
 const assert  = require('node:assert/strict');
 const http    = require('node:http');
-const app     = require('../src/app');
+
+function getDbNameFromUri(uri) {
+  const parsed = new URL(uri);
+  return parsed.pathname.replace(/^\/+/, '').split('/')[0] || '';
+}
+
+function resolveTestMongoUri() {
+  const explicit = (process.env.MONGODB_URI_TEST || '').trim();
+  if (explicit) {
+    const dbName = getDbNameFromUri(explicit);
+    if (!dbName.endsWith('_test')) {
+      throw new Error(
+        `Refusing to run tests: MONGODB_URI_TEST database "${dbName || '(none)'}" must end with "_test".`
+      );
+    }
+    return explicit;
+  }
+
+  const baseUri = (process.env.MONGODB_URI || '').trim();
+  if (!baseUri) {
+    throw new Error('Refusing to run tests: neither MONGODB_URI_TEST nor MONGODB_URI is set.');
+  }
+
+  const parsed = new URL(baseUri);
+  const baseDbName = getDbNameFromUri(baseUri);
+  if (!baseDbName) {
+    throw new Error(
+      'Refusing to run tests: MONGODB_URI has no database name to derive "<name>_test".'
+    );
+  }
+
+  const testDbName = baseDbName.endsWith('_test') ? baseDbName : `${baseDbName}_test`;
+  parsed.pathname = `/${testDbName}`;
+  const resolved = parsed.toString();
+
+  const verifiedDbName = getDbNameFromUri(resolved);
+  if (!verifiedDbName.endsWith('_test')) {
+    throw new Error(
+      `Refusing to run tests: resolved database "${verifiedDbName}" does not end with "_test".`
+    );
+  }
+  return resolved;
+}
+
+// Resolve and enforce the _test database URI BEFORE requiring app/connectDB.
+process.env.MONGODB_URI = resolveTestMongoUri();
+
+const app       = require('../src/app');
 const connectDB = require('../src/config/db');
 const mongoose  = require('mongoose');
 
-// ── Test-server helpers ───────────────────────────────────────────
+// ── Test-server helpers & ID tracking ─────────────────────────────
 let baseUrl;
 let server;
+const createdProductIds  = [];
+const createdVendorIds   = [];
+const createdPurchaseIds = [];
+const createdRollIds     = [];
+const createdEnquiryIds  = [];
+
+async function cleanupTestData() {
+  const Product     = mongoose.model('Product');
+  const Vendor      = mongoose.model('Vendor');
+  const Roll        = mongoose.model('Roll');
+  const Transaction = mongoose.model('Transaction');
+  const Purchase    = mongoose.model('Purchase');
+  const Enquiry     = mongoose.model('Enquiry');
+
+  const products = await Product.find({
+    $or: [{ _id: { $in: createdProductIds } }, { sku: /^TEST-/ }],
+  }).select('_id').lean();
+  const productIds = products.map(p => p._id);
+
+  const vendors = await Vendor.find({
+    $or: [{ _id: { $in: createdVendorIds } }, { name: /^TEST-VENDOR/ }],
+  }).select('_id').lean();
+  const vendorIds = vendors.map(v => v._id);
+
+  const purchases = await Purchase.find({
+    $or: [
+      { _id: { $in: createdPurchaseIds } },
+      { vendor: { $in: vendorIds } },
+      { 'items.product': { $in: productIds } },
+    ],
+  }).select('_id').lean();
+  const purchaseIds = purchases.map(p => p._id);
+
+  const rolls = await Roll.find({
+    $or: [
+      { _id: { $in: createdRollIds } },
+      { product: { $in: productIds } },
+      { purchase: { $in: purchaseIds } },
+      { vendor: { $in: vendorIds } },
+    ],
+  }).select('_id').lean();
+  const rollIds = rolls.map(r => r._id);
+
+  await Transaction.deleteMany({
+    $or: [
+      { product: { $in: productIds } },
+      { roll: { $in: rollIds } },
+      { vendor: { $in: vendorIds } },
+    ],
+  });
+  await Roll.deleteMany({ _id: { $in: rollIds } });
+  await Purchase.deleteMany({ _id: { $in: purchaseIds } });
+  await Product.deleteMany({ _id: { $in: productIds } });
+  await Vendor.deleteMany({ _id: { $in: vendorIds } });
+  await Enquiry.deleteMany({
+    $or: [
+      { _id: { $in: createdEnquiryIds } },
+      { name: /^TEST-/ },
+      { company: /^TEST-/ },
+    ],
+  });
+}
 
 async function req(method, path, body) {
   const opts = { method, headers: { 'Content-Type': 'application/json' } };
@@ -32,30 +141,29 @@ async function req(method, path, body) {
 // ── Lifecycle ─────────────────────────────────────────────────────
 before(async () => {
   await connectDB();
+  const dbName = mongoose.connection.name;
+  console.log(`Test database: ${dbName}`);
+  if (!dbName || !dbName.endsWith('_test')) {
+    await mongoose.disconnect();
+    throw new Error(`Refusing to run tests against non-test database "${dbName}".`);
+  }
+
+  await cleanupTestData();
+
   server = http.createServer(app);
   await new Promise(resolve => server.listen(0, resolve));
   baseUrl = `http://localhost:${server.address().port}/api`;
 });
 
 after(async () => {
-  const Product     = mongoose.model('Product');
-  const Vendor      = mongoose.model('Vendor');
-  const Roll        = mongoose.model('Roll');
-  const Transaction = mongoose.model('Transaction');
-  const Purchase    = mongoose.model('Purchase');
-  const Enquiry     = mongoose.model('Enquiry');
-
-  const products = await Product.find({ sku: /^TEST-/ });
-  const pids     = products.map(p => p._id);
-  await Roll.deleteMany({ product: { $in: pids } });
-  await Transaction.deleteMany({ product: { $in: pids } });
-  await Purchase.deleteMany({});
-  await Product.deleteMany({ sku: /^TEST-/ });
-  await Vendor.deleteMany({ name: /^TEST-VENDOR/ });
-  await Enquiry.deleteMany({ $or: [{ name: /^TEST-/ }, { company: /^TEST-/ }] });
-
-  await mongoose.disconnect();
-  await new Promise(resolve => server.close(resolve));
+  try {
+    await cleanupTestData();
+  } finally {
+    await mongoose.disconnect();
+    if (server) {
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
 });
 
 // ── Setup helpers ─────────────────────────────────────────────────
@@ -72,6 +180,7 @@ async function createTestProduct(sku, overrides = {}) {
     ...overrides,
   });
   assert.equal(r.status, 201, `createProduct ${sku}: ${JSON.stringify(r.body)}`);
+  createdProductIds.push(r.body.data._id);
   return r.body.data;
 }
 
@@ -83,6 +192,7 @@ async function createTestVendor() {
     phone: '9999999999',
   });
   assert.equal(r.status, 201, `createVendor: ${JSON.stringify(r.body)}`);
+  createdVendorIds.push(r.body.data._id);
   return r.body.data;
 }
 
@@ -93,6 +203,12 @@ async function receiveRolls(vendorId, productId, rollCount, lengthPerRoll, extra
     items: [{ productId, rollCount, lengthPerRoll, ...extra }],
   });
   assert.equal(r.status, 201, `receiveRolls: ${JSON.stringify(r.body)}`);
+  if (r.body.data.purchase?._id) {
+    createdPurchaseIds.push(r.body.data.purchase._id);
+  }
+  for (const roll of r.body.data.rolls || []) {
+    createdRollIds.push(roll._id);
+  }
   return r.body.data.rolls;
 }
 
@@ -562,6 +678,7 @@ describe('Enquiries API', () => {
     assert.equal(r.body.data.status, 'new');
     assert.equal(r.body.data.company, 'TEST-Automotive Tier 1 Ltd');
     createdId = r.body.data._id;
+    createdEnquiryIds.push(createdId);
   });
 
   test('invalid email → 400 with field error', async () => {
