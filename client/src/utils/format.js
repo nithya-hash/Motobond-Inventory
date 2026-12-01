@@ -52,3 +52,17 @@ export function formatRollId(rollId) {
   if (!rollId) return '—';
   return String(rollId).trim().toUpperCase();
 }
+
+export function round2(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(num * 100) / 100;
+}
+
+export function getTodayDateInput() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}

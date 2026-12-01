@@ -16,6 +16,14 @@ export default function DataTable({
   const getKey = (row, idx) =>
     typeof rowKey === 'function' ? rowKey(row, idx) : row[rowKey] ?? idx;
 
+  const handleKeyDown = (e, row) => {
+    if (!onRowClick) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onRowClick(row);
+    }
+  };
+
   return (
     <>
       <div className="mb-table-wrap">
@@ -39,6 +47,8 @@ export default function DataTable({
                 key={getKey(row, idx)}
                 className={onRowClick ? 'mb-table__row--clickable' : undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={onRowClick ? (e) => handleKeyDown(e, row) : undefined}
+                tabIndex={onRowClick ? 0 : undefined}
               >
                 {columns.map((col) => (
                   <td
@@ -60,6 +70,9 @@ export default function DataTable({
             key={getKey(row, idx)}
             className={`mb-table-card ${onRowClick ? 'mb-table__row--clickable' : ''}`.trim()}
             onClick={onRowClick ? () => onRowClick(row) : undefined}
+            onKeyDown={onRowClick ? (e) => handleKeyDown(e, row) : undefined}
+            tabIndex={onRowClick ? 0 : undefined}
+            role={onRowClick ? 'button' : undefined}
           >
             {columns.map((col) => (
               <div key={col.key} className="mb-table-card__row">

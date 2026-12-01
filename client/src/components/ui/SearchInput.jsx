@@ -5,6 +5,7 @@ import { Search, X } from 'lucide-react';
  * Debounced search input (default 300ms).
  */
 export default function SearchInput({
+  id,
   value = '',
   onChange,
   placeholder = 'Search...',
@@ -31,6 +32,7 @@ export default function SearchInput({
     <div className={`mb-search ${className}`.trim()}>
       <Search size={16} className="mb-search__icon" aria-hidden="true" />
       <input
+        id={id}
         type="search"
         className="mb-search__input"
         value={localValue}

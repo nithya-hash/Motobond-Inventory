@@ -197,3 +197,108 @@
 - `client/src/layouts/PublicLayout.jsx`, `client/src/layouts/PortalLayout.jsx`
 - `client/src/pages/LandingPage.jsx`, `client/src/pages/EmployeeInventoryPage.jsx`, `client/src/pages/PortalPlaceholderPage.jsx`, `client/src/pages/NotFoundPage.jsx`
 - `client/src/App.jsx`, `client/src/main.jsx`
+
+
+---
+
+## Phase 5 – Employee Portal & Shared Inventory Pages
+
+**Date:** 2026-12-01  
+**Prompt submitted to AI:**
+
+> Read docs/PRD.md (Section 2B and Section 4) and follow it. Company is
+> "Motobond Industries". Never use the name "Softrate". Phase 5 only:
+> Employee portal. Do NOT change server/. Use only the existing API and
+> the existing UI components, API modules and design tokens. Add no new
+> dependencies. Keep code simple and readable. The machine has 8 GB RAM.
+>
+> 0. Small fix first: the landing page "/" shows the title "Employee
+>    Portal | Motobond Industries". Give "/" its own title and meta
+>    description through the Seo component, and confirm portals keep
+>    noindex and "/" does not have it.
+>
+> SHARED PAGES: build the four pages in client/src/pages/inventory/ so the
+> Admin portal can mount the same components in Phase 6. Wire them into
+> /employee/* now (Inventory, Add Stock, Cut Tape, Stock History). Replace
+> the Phase 4 placeholder inventory page.
+>
+> 1. Inventory
+>    - Table from GET /api/products: SKU, name, category, brand, width x
+>      thickness, available rolls, total length (formatMetres), status
+>      badge (In stock / Low stock / Out of stock using isLowStock and
+>      zero rolls).
+>    - Debounced search (name or SKU), category and brand filters (from
+>      GET /api/products/filters), stock filter (all / low / out / in),
+>      pagination with page size 20, filters kept in the URL query.
+>      Loading skeletons, empty state, error state with retry.
+>    - Click a row to open a detail panel (Modal or drawer) using
+>      GET /api/products/:id: product summary, and a list of its AVAILABLE
+>      rolls: rollId, vendor, purchase date, original length, remaining
+>      length, and a progress bar of remaining / original. Show "No rolls
+>      in stock" when empty.
+>
+> 2. Add Stock (POST /api/stock/receive)
+>    - Fields: vendor (select from active vendors), invoice number,
+>      purchase date (default today, cannot be in the future), notes, and
+>      one or more item lines: product (searchable select of active
+>      products), number of rolls (integer 1-500), length per roll in
+>      metres (> 0, default to the product's standardRollLength), price
+>      per roll (optional, prefilled as purchasePrice x length), batch
+>      number (optional). Allow adding and removing lines.
+>    - Show a live summary: total rolls, total metres, total amount.
+>    - Validate on the client with the same rules as the server, and map
+>      server errors (errors[].field, e.g. items.0.rollCount) onto the
+>      right fields. Disable the submit button while submitting.
+>    - On success: toast, and a result panel listing the created roll IDs
+>      with a button to add more stock. Reset the form.
+>
+> 3. Cut Tape (POST /api/rolls/:rollId/cut)
+>    - Step 1: pick a product (searchable select limited to products with
+>      stock, using stock=in). Step 2: show that product's available rolls
+>      from GET /api/rolls?product=<id>&status=available as selectable
+>      cards (rollId, remaining, original, vendor, purchase date, progress
+>      bar). Also let the user type a roll ID directly.
+>    - Step 3: enter the cut length in metres. Show the remaining length
+>      AUTOMATICALLY as the user types (remaining minus cut, 2 decimals).
+>      Block submission and show an inline error when the cut is empty, <=
+>      0 or greater than the remaining length. Optional notes.
+>    - A confirm step before submitting. On success: toast, show the new
+>      remaining length (and "Roll fully used" if depleted), refresh the
+>      roll list. On a 409 or 404 from the server (for example another
+>      employee cut the roll first), refresh the rolls and show the
+>      server message.
+>    - Use the same 2-decimal rounding as the server to avoid
+>      floating-point errors such as 0.1 + 0.2.
+>
+> 4. Stock History (GET /api/transactions)
+>    - Table: date and time (formatDateTime), type badge (Received / Cut
+>      / Adjustment / Damage), product name and SKU, roll ID, vendor,
+>      quantity (shown as +received or -consumed), length before ->
+>      after, notes.
+>    - Tabs: All, Received (type=receipt), Consumed (type=cut). Filters:
+>      search (product or roll ID), date range (from, to). Pagination.
+>      Newest first. Same loading, empty and error states.
+>
+> 5. General: responsive at 390 px, 768 px and desktop; every form field
+>    has a label and an error message; keyboard accessible; page titles
+>    through the Seo component. Format all numbers with the existing
+>    helpers.
+>
+> 6. Run npm run build and report the sizes. List any assumptions. Append
+>    this prompt to AI_USAGE.md.
+
+**Files generated/modified:**
+- `client/src/layouts/PublicLayout.jsx` (SEO safeguard on `/`)
+- `client/src/utils/format.js` (`round2`, `getTodayDateInput`)
+- `client/src/api/products.js` (`listAllProducts` paginated helper)
+- `client/src/components/ui/Card.jsx`, `DataTable.jsx`, `Modal.jsx`, `SearchInput.jsx`, `ProgressBar.jsx`, `SearchableSelect.jsx`, `index.js`
+- `client/src/styles/components.css` (progress bar, combobox, tabs, filter bar, roll cards, form grids)
+- `client/src/pages/inventory/InventoryPage.jsx`
+- `client/src/pages/inventory/AddStockPage.jsx`
+- `client/src/pages/inventory/CutTapePage.jsx`
+- `client/src/pages/inventory/StockHistoryPage.jsx`
+- `client/src/pages/inventory/index.js`
+- `client/src/App.jsx` (wired `/employee/*` to shared pages; removed `client/src/pages/EmployeeInventoryPage.jsx`)
+
+- **2026-12-01:** Fixed `GET /api/products` in `server/src/controllers/productController.js` to filter, aggregate available rolls, compute `isLowStock`, apply `stock=low|out|in`, and paginate via `$facet` in one MongoDB pipeline, with regression tests in `server/tests/inventory.test.js`.
+- **2026-12-01:** Updated `client/src/pages/inventory/InventoryPage.jsx` and `client/src/styles/components.css` for non-wrapping SKUs, `mm`/`µm` thickness formatting (`>= 1000 µm`), last-column right padding, updated stock dropdown labels, and 390 px mobile stacked card spacing/wrapping.

@@ -2,12 +2,17 @@ import React, { useState } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
+import Seo from '../components/Seo';
 
 export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Seo
+        title="Automotive Adhesive Tape Solutions"
+        description="Motobond Industries supplies precision automotive adhesive tapes to Tier 1 and Tier 2 manufacturers."
+      />
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>

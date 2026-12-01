@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import Button from './Button';
 
-export default function Modal({ open, onClose, title, footer, children }) {
+export default function Modal({ open, onClose, title, size = 'md', footer, children }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (e) => {
@@ -14,6 +14,8 @@ export default function Modal({ open, onClose, title, footer, children }) {
 
   if (!open) return null;
 
+  const sizeClass = size === 'lg' ? 'mb-modal--lg' : '';
+
   return (
     <div
       className="mb-modal-backdrop"
@@ -24,7 +26,7 @@ export default function Modal({ open, onClose, title, footer, children }) {
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
-      <div className="mb-modal">
+      <div className={`mb-modal ${sizeClass}`.trim()}>
         <header className="mb-modal__header">
           <h2 className="mb-modal__title">{title}</h2>
           <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close modal">

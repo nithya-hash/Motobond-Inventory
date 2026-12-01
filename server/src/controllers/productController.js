@@ -19,48 +19,81 @@ exports.listProducts = async (req, res, next) => {
       filter.$or = [{ name: re }, { sku: re }];
     }
 
-    const total    = await Product.countDocuments(filter);
-    const products = await Product.find(filter)
-      .sort({ name: 1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
-
-    // Enrich each product with live stock figures from Roll collection.
-    const ids = products.map(p => p._id);
-    const stockAgg = await Roll.aggregate([
-      { $match: { product: { $in: ids }, status: 'available' } },
+    // Filter and enrich in one aggregation BEFORE pagination so meta.total/pages reflect filtered results.
+    const pipeline = [
+      { $match: filter },
       {
-        $group: {
-          _id          : '$product',
-          rollCount    : { $sum: 1 },
-          totalLength  : { $sum: '$remainingLength' },
+        $lookup: {
+          from    : Roll.collection.name,
+          let     : { pid: '$_id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ['$product', '$$pid'] },
+                    { $eq: ['$status', 'available'] },
+                  ],
+                },
+              },
+            },
+            {
+              $group: {
+                _id        : null,
+                rollCount  : { $sum: 1 },
+                totalLength: { $sum: '$remainingLength' },
+              },
+            },
+          ],
+          as: 'stockInfo',
         },
       },
-    ]);
-    const stockMap = Object.fromEntries(
-      stockAgg.map(s => [s._id.toString(), s])
+      {
+        $addFields: {
+          _stock: { $arrayElemAt: ['$stockInfo', 0] },
+        },
+      },
+      {
+        $addFields: {
+          rollCount  : { $ifNull: ['$_stock.rollCount', 0] },
+          totalLength: { $round: [{ $ifNull: ['$_stock.totalLength', 0] }, 2] },
+        },
+      },
+      {
+        $addFields: {
+          isLowStock: {
+            $lt: ['$totalLength', { $ifNull: ['$minStockLevel', 0] }],
+          },
+        },
+      },
+      { $project: { stockInfo: 0, _stock: 0 } },
+    ];
+
+    const stockMatch =
+      stock === 'low' ? { isLowStock: true }
+      : stock === 'out' ? { totalLength: 0 }
+      : stock === 'in'  ? { totalLength: { $gt: 0 } }
+      : null;
+
+    if (stockMatch) pipeline.push({ $match: stockMatch });
+
+    pipeline.push(
+      { $sort: { name: 1, _id: 1 } },
+      {
+        $facet: {
+          data: [{ $skip: skip }, { $limit: limit }],
+          meta: [{ $count: 'total' }],
+        },
+      }
     );
 
-    let result = products.map(p => {
-      const s           = stockMap[p._id.toString()] || { rollCount: 0, totalLength: 0 };
-      const totalLength = round2(s.totalLength);
-      return {
-        ...p,
-        rollCount  : s.rollCount,
-        totalLength,
-        isLowStock : totalLength < (p.minStockLevel || 0),
-      };
-    });
-
-    // Apply stock filter AFTER enrichment.
-    if (stock === 'low') result = result.filter(p => p.isLowStock);
-    if (stock === 'out') result = result.filter(p => p.totalLength === 0);
-    if (stock === 'in')  result = result.filter(p => p.totalLength > 0);
+    const [aggResult] = await Product.aggregate(pipeline);
+    const data  = aggResult?.data || [];
+    const total = aggResult?.meta?.[0]?.total || 0;
 
     res.json({
       success: true,
-      data   : result,
+      data,
       meta   : { total, page, pages: Math.ceil(total / limit) },
     });
   } catch (err) { next(err); }

@@ -6,7 +6,10 @@ import { Skeleton, ToastProvider } from './components/ui';
 const PublicLayout = lazy(() => import('./layouts/PublicLayout'));
 const PortalLayout = lazy(() => import('./layouts/PortalLayout'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
-const EmployeeInventoryPage = lazy(() => import('./pages/EmployeeInventoryPage'));
+const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage'));
+const AddStockPage = lazy(() => import('./pages/inventory/AddStockPage'));
+const CutTapePage = lazy(() => import('./pages/inventory/CutTapePage'));
+const StockHistoryPage = lazy(() => import('./pages/inventory/StockHistoryPage'));
 const PortalPlaceholderPage = lazy(() => import('./pages/PortalPlaceholderPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
@@ -32,34 +35,10 @@ export default function App() {
 
               <Route path="/employee" element={<PortalLayout portal="employee" />}>
                 <Route index element={<Navigate to="inventory" replace />} />
-                <Route path="inventory" element={<EmployeeInventoryPage />} />
-                <Route
-                  path="add-stock"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Add Stock"
-                      subtitle="Receive bulk adhesive tape rolls into inventory."
-                    />
-                  }
-                />
-                <Route
-                  path="cut-tape"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Cut Tape"
-                      subtitle="Deduct cut length from an available roll and update remaining metres."
-                    />
-                  }
-                />
-                <Route
-                  path="history"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Stock History"
-                      subtitle="Audit stock receipts, tape cuts, adjustments, and damaged rolls."
-                    />
-                  }
-                />
+                <Route path="inventory" element={<InventoryPage portal="employee" />} />
+                <Route path="add-stock" element={<AddStockPage portal="employee" />} />
+                <Route path="cut-tape" element={<CutTapePage portal="employee" />} />
+                <Route path="history" element={<StockHistoryPage portal="employee" />} />
               </Route>
 
               <Route path="/admin" element={<PortalLayout portal="admin" />}>
