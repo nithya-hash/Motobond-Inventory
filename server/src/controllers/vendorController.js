@@ -42,7 +42,9 @@ exports.getVendor = async (req, res, next) => {
 // ── POST /api/vendors ────────────────────────────────────────────
 exports.createVendor = async (req, res, next) => {
   try {
-    const vendor = await Vendor.create(req.body);
+    const data = { ...req.body };
+    if (data.email === '') delete data.email;
+    const vendor = await Vendor.create(data);
     res.status(201).json({ success: true, data: vendor });
   } catch (err) { next(err); }
 };
@@ -51,9 +53,18 @@ exports.createVendor = async (req, res, next) => {
 exports.updateVendor = async (req, res, next) => {
   try {
     if (!isValidObjectId(req.params.id)) throw appError('Invalid vendor ID', 400);
+    const setFields = { ...req.body };
+    const update = {};
+    if (setFields.email === '') {
+      delete setFields.email;
+      update.$unset = { email: 1 };
+    }
+    if (Object.keys(setFields).length > 0) {
+      update.$set = setFields;
+    }
     const vendor = await Vendor.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
+      update,
       { new: true, runValidators: true }
     );
     if (!vendor) throw appError('Vendor not found', 404);

@@ -6,7 +6,9 @@
 module.exports = function validate(schema) {
   return (req, res, next) => {
     try {
-      req.body = schema.parse(req.body);
+      const parsed = schema.parse(req.body);
+      req.body = parsed;
+      req.validated = parsed;
       next();
     } catch (err) {
       next(err); // ZodError → errorHandler → 400

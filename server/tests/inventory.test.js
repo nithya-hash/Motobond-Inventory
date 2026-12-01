@@ -482,3 +482,60 @@ describe('GET /api/products stock filter pagination', () => {
     assert.equal(inRes.body.meta.total, 3);
   });
 });
+
+// ═════════════════════════════════════════════════════════════════
+// 12. Targeted server fixes: same-length adjust, tiny cut, vendor email, product PUT
+// ═════════════════════════════════════════════════════════════════
+describe('Targeted server validation & update fixes', () => {
+  let productId, vendorId, rollId;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-FIXES-01');
+    const v = await createTestVendor();
+    productId = p._id;
+    vendorId  = v._id;
+    const rolls = await receiveRolls(v._id, p._id, 1, 50);
+    rollId = rolls[0].rollId;
+  });
+
+  test('adjust to the same length → 400 with clear message', async () => {
+    const r = await req('POST', `/rolls/${rollId}/adjust`, {
+      newLength: 50,
+      reason   : 'No-op test',
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.equal(r.body.message, 'New length is the same as the current length; nothing to adjust');
+
+    const rr = await req('GET', `/rolls/${rollId}`);
+    assert.equal(rr.body.data.remainingLength, 50);
+  });
+
+  test('cut of 0.004 m → 400', async () => {
+    const r = await req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 0.004 });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    const msg = r.body.errors?.[0]?.message || r.body.message;
+    assert.equal(msg, 'Cut length must be at least 0.01 m');
+
+    const rr = await req('GET', `/rolls/${rollId}`);
+    assert.equal(rr.body.data.remainingLength, 50);
+  });
+
+  test('clear vendor email on edit → 200; invalid non-empty email → 400', async () => {
+    const bad = await req('PUT', `/vendors/${vendorId}`, { email: 'not-an-email' });
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+
+    const cleared = await req('PUT', `/vendors/${vendorId}`, { email: '' });
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+    assert.ok(!cleared.body.data.email, `Expected email cleared, got ${cleared.body.data.email}`);
+  });
+
+  test('product PUT updates zod-validated fields and ignores unknown fields', async () => {
+    const r = await req('PUT', `/products/${productId}`, {
+      minStockLevel: 75,
+      injectedField: 'ignored',
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.minStockLevel, 75);
+    assert.equal(r.body.data.injectedField, undefined);
+  });
+});

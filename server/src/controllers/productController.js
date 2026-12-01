@@ -169,10 +169,11 @@ exports.createProduct = async (req, res, next) => {
 exports.updateProduct = async (req, res, next) => {
   try {
     if (!isValidObjectId(req.params.id)) throw appError('Invalid product ID', 400);
-    // Never allow changing the _id; sku is uppercased by the model.
+    // Update strictly from zod-validated payload (never raw req.body).
+    const updates = req.validated ?? {};
     const product = await Product.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
+      { $set: updates },
       { new: true, runValidators: true }
     );
     if (!product) throw appError('Product not found', 404);

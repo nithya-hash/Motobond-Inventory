@@ -302,3 +302,103 @@
 
 - **2026-12-01:** Fixed `GET /api/products` in `server/src/controllers/productController.js` to filter, aggregate available rolls, compute `isLowStock`, apply `stock=low|out|in`, and paginate via `$facet` in one MongoDB pipeline, with regression tests in `server/tests/inventory.test.js`.
 - **2026-12-01:** Updated `client/src/pages/inventory/InventoryPage.jsx` and `client/src/styles/components.css` for non-wrapping SKUs, `mm`/`µm` thickness formatting (`>= 1000 µm`), last-column right padding, updated stock dropdown labels, and 390 px mobile stacked card spacing/wrapping.
+
+
+---
+
+## Phase 6 – Admin Portal
+
+**Date:** 2026-12-01  
+**Prompt submitted to AI:**
+
+> Read docs/PRD.md (Section 2C, Section 3 and Section 4) and follow it.
+> Company is "Motobond Industries". Never use the name "Softrate". Phase
+> 6 only: Admin portal. Do NOT change server/ unless you find a real gap;
+> if you do, list the gap and the exact change BEFORE making it. Use only
+> the existing API, UI components and design tokens. Add no new
+> dependencies (no chart library). Keep code simple and readable. The
+> machine has 8 GB RAM.
+>
+> 0. Before coding, read the server's product, vendor, roll and dashboard
+>    controllers and list what each endpoint supports (for example
+>    whether GET /api/products can return inactive products). Do not
+>    invent endpoints or query values.
+>
+> 1. Admin routes under /admin/*, separate entry point, no login, noindex,
+>    visibly "Admin Portal" header with a "Back to website" link only.
+>    Sidebar: Dashboard, Inventory, Add Stock, Cut Tape, Stock History,
+>    Products, Vendors. Mount the existing shared pages from
+>    client/src/pages/inventory/ with portal="admin" (no copies). Lazy
+>    load every route.
+>
+> 2. Dashboard (GET /api/dashboard)
+>    - Stat cards: total active products, total available rolls, total
+>      available inventory in metres, total inventory value (formatCurrency).
+>    - Low-stock panel: products below their minimum (name, SKU, current
+>      metres vs minimum metres, a small progress bar), a visible alert
+>      banner with the count when any exist, a "View all" link to
+>      /admin/inventory?stock=low, and a quick "Edit minimum" action per
+>      row (PUT /api/products/:id with only minStockLevel).
+>    - Recent stock movements: latest 10 with type badge, product, roll ID,
+>      quantity (+ received / - consumed), date and time, and a link to
+>      Stock History.
+>    - Skeletons, error state with retry, refetch on page open.
+>
+> 3. Admin extras on the shared Inventory page (portal="admin" only)
+>    - In the product detail modal, each available roll gets "Adjust
+>      length" (POST /api/rolls/:rollId/adjust: new length between 0 and
+>      the original length, reason REQUIRED) and "Mark damaged"
+>      (POST /api/rolls/:rollId/damage, reason REQUIRED, with a
+>      ConfirmDialog explaining damaged stock is excluded from available
+>      inventory). Refresh the data afterwards and map server errors.
+>    - Adjustments and damage must appear in Stock History with their
+>      badges and reasons.
+>
+> 4. Products (full CRUD with the existing API)
+>    - List: search (name or SKU), category and brand filters, an
+>      Active / Inactive switch (use only what the server supports),
+>      pagination, status badge, available metres and low-stock badge.
+>    - Add and Edit form (Modal or page): name, SKU (uppercase, unique;
+>      map a 409 duplicate error to the SKU field), category (existing or
+>      new), brand/manufacturer, width in mm, thickness in microns (hint
+>      the mm equivalent), standard roll length in metres, purchase price
+>      PER METRE, selling price PER METRE (warn on the client when the
+>      selling price is below the purchase price, do not block), minimum
+>      stock level in METRES (label it clearly). Client validation matching
+>      the server and errors[].field mapping.
+>    - Deactivate and Reactivate with ConfirmDialog (PATCH
+>      /api/products/:id/status). Never delete. Explain that existing
+>      stock history is kept.
+>
+> 5. Vendors
+>    - List: search, active filter, contact person, phone, email, status,
+>      "Add vendor" button.
+>    - Add and Edit form: name, contact person, email, phone, address,
+>      with validation; deactivate and reactivate with ConfirmDialog.
+>    - Vendor detail page (/admin/vendors/:id): contact card, a "Purchase
+>      history" table from GET /api/vendors/:id/purchases (date, invoice,
+>      lines, total amount, newest first), and a "Products purchased"
+>      table from GET /api/vendors/:id/products (product, total rolls,
+>      total metres, last purchase date).
+>
+> 6. General: responsive at 390 px, 768 px and desktop; labels and
+>    errors on every field; keyboard accessible; Seo titles; use the
+>    existing format helpers.
+>
+> 7. Run npm run build and report the sizes. List assumptions and any
+>    server gap you found. Append this prompt to AI_USAGE.md.
+
+**Files generated/modified:**
+- `client/src/utils/format.js` (`TRANSACTION_TYPE_LABELS`, `formatSignedQuantity`, `formatThickness`)
+- `client/src/components/ui/ConfirmDialog.jsx` (optional `children` support for reason inputs)
+- `client/src/styles/components.css` (`.mb-alert--warning`, `.mb-stats-grid`, `.mb-admin-filter-row`, `.mb-form-grid--2`, `.mb-action-group`, `.mb-stack`)
+- `client/src/pages/inventory/StockHistoryPage.jsx` (reused shared format helpers, added `Adjustments` & `Damaged` tabs)
+- `client/src/pages/inventory/InventoryPage.jsx` (added `portal="admin"` roll `Adjust length` and `Mark damaged` modals & handlers)
+- `client/src/pages/admin/AdminDashboardPage.jsx`
+- `client/src/pages/admin/AdminProductsPage.jsx`
+- `client/src/pages/admin/VendorFormModal.jsx`
+- `client/src/pages/admin/AdminVendorsPage.jsx`
+- `client/src/pages/admin/AdminVendorDetailPage.jsx`
+- `client/src/App.jsx` (lazy-loaded `/admin/*` routes and mounted shared `inventory/` pages with `portal="admin"`)
+
+- **2026-12-01 (Server targeted fixes):** Added atomic same-length guard in `adjustRoll` (400), enforced `>= 0.01 m` after 2-decimal rounding in `cutRoll` and its Zod schema, allowed clearing vendor `email` on edit while rejecting invalid emails, updated `PUT /api/products/:id` to read `req.validated`, and added tests in `server/tests/inventory.test.js` (24/24 passing).

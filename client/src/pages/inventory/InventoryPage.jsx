@@ -1,23 +1,41 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getProduct, getProductFilters, listProducts, useFetch } from '../../api';
+import {
+  adjustRoll,
+  getProduct,
+  getProductFilters,
+  listProducts,
+  mapApiErrors,
+  markDamaged,
+  useFetch,
+} from '../../api';
 import Seo from '../../components/Seo';
 import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   ErrorState,
   Modal,
+  NumberField,
   PageHeader,
   Pagination,
   ProgressBar,
   SearchInput,
   SelectField,
   Skeleton,
+  TextArea,
+  useToast,
 } from '../../components/ui';
-import { formatDate, formatMetres, formatRollId } from '../../utils/format';
+import {
+  formatDate,
+  formatMetres,
+  formatRollId,
+  formatThickness,
+  round2,
+} from '../../utils/format';
 
 const PAGE_SIZE = 20;
 
@@ -34,14 +52,6 @@ function getStockStatus(row) {
   }
   if (row.isLowStock) return 'low stock';
   return 'in stock';
-}
-
-function formatThickness(thickness) {
-  if (thickness >= 1000) {
-    const mm = Number((thickness / 1000).toFixed(3));
-    return `${mm} mm`;
-  }
-  return `${thickness} µm`;
 }
 
 function formatDimensions(row) {
@@ -144,8 +154,24 @@ const ROLL_COLUMNS = [
 ];
 
 export default function InventoryPage({ portal = 'employee' }) {
+  const { addToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState(null);
+
+  const [adjustRollTarget, setAdjustRollTarget] = useState(null);
+  const [adjustLength, setAdjustLength] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const [adjustErrors, setAdjustErrors] = useState({});
+  const [adjustServerError, setAdjustServerError] = useState('');
+  const [adjustSubmitting, setAdjustSubmitting] = useState(false);
+
+  const [damageRollTarget, setDamageRollTarget] = useState(null);
+  const [damageReason, setDamageReason] = useState('');
+  const [damageErrors, setDamageErrors] = useState({});
+  const [damageServerError, setDamageServerError] = useState('');
+  const [damageSubmitting, setDamageSubmitting] = useState(false);
+
+  const isAdmin = portal === 'admin';
 
   const search = searchParams.get('search') || '';
   const category = searchParams.get('category') || '';
@@ -232,6 +258,144 @@ export default function InventoryPage({ portal = 'employee' }) {
   const clearFilters = () => {
     setSearchParams({}, { replace: true });
   };
+
+  const openAdjustModal = useCallback((roll) => {
+    setAdjustRollTarget(roll);
+    setAdjustLength(roll.remainingLength != null ? String(roll.remainingLength) : '');
+    setAdjustReason('');
+    setAdjustErrors({});
+    setAdjustServerError('');
+  }, []);
+
+  const closeAdjustModal = useCallback(() => {
+    if (adjustSubmitting) return;
+    setAdjustRollTarget(null);
+  }, [adjustSubmitting]);
+
+  const openDamageModal = useCallback((roll) => {
+    setDamageRollTarget(roll);
+    setDamageReason('');
+    setDamageErrors({});
+    setDamageServerError('');
+  }, []);
+
+  const closeDamageModal = useCallback(() => {
+    if (damageSubmitting) return;
+    setDamageRollTarget(null);
+  }, [damageSubmitting]);
+
+  const handleAdjustSubmit = async (e) => {
+    e.preventDefault();
+    if (!adjustRollTarget) return;
+
+    const nextErrors = {};
+    const parsedLen = Number(adjustLength);
+    const maxLen = round2(adjustRollTarget.originalLength);
+    const currentLen = round2(adjustRollTarget.remainingLength);
+
+    if (adjustLength.trim() === '' || !Number.isFinite(parsedLen)) {
+      nextErrors.newLength = 'New length is required.';
+    } else if (parsedLen < 0 || parsedLen > maxLen) {
+      nextErrors.newLength = `New length must be between 0 and ${formatMetres(maxLen)}.`;
+    } else if (round2(parsedLen) === currentLen) {
+      nextErrors.newLength = `Enter a length different from the current ${formatMetres(currentLen)}.`;
+    }
+
+    if (!adjustReason.trim()) {
+      nextErrors.reason = 'Reason is required.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setAdjustErrors(nextErrors);
+      return;
+    }
+
+    setAdjustSubmitting(true);
+    setAdjustErrors({});
+    setAdjustServerError('');
+
+    try {
+      const nextRounded = round2(parsedLen);
+      await adjustRoll(adjustRollTarget.rollId, {
+        newLength: nextRounded,
+        reason: adjustReason.trim(),
+      });
+      addToast({
+        title: 'Roll length adjusted',
+        message: `${formatRollId(adjustRollTarget.rollId)} updated to ${formatMetres(nextRounded)}.`,
+        variant: 'success',
+      });
+      setAdjustRollTarget(null);
+      refetchDetail();
+      refetch();
+    } catch (err) {
+      const mapped = mapApiErrors(err);
+      if (Object.keys(mapped).length > 0) setAdjustErrors(mapped);
+      setAdjustServerError(err.message || 'Could not adjust roll length.');
+    } finally {
+      setAdjustSubmitting(false);
+    }
+  };
+
+  const handleDamageConfirm = async () => {
+    if (!damageRollTarget) return;
+
+    if (!damageReason.trim()) {
+      setDamageErrors({ reason: 'Reason is required.' });
+      return;
+    }
+
+    setDamageSubmitting(true);
+    setDamageErrors({});
+    setDamageServerError('');
+
+    try {
+      await markDamaged(damageRollTarget.rollId, { reason: damageReason.trim() });
+      addToast({
+        title: 'Roll marked damaged',
+        message: `${formatRollId(damageRollTarget.rollId)} has been excluded from available inventory.`,
+        variant: 'warning',
+      });
+      setDamageRollTarget(null);
+      refetchDetail();
+      refetch();
+    } catch (err) {
+      const mapped = mapApiErrors(err);
+      if (Object.keys(mapped).length > 0) setDamageErrors(mapped);
+      setDamageServerError(err.message || 'Could not mark roll as damaged.');
+    } finally {
+      setDamageSubmitting(false);
+    }
+  };
+
+  const rollColumns = useMemo(() => {
+    if (!isAdmin) return ROLL_COLUMNS;
+    return [
+      ...ROLL_COLUMNS,
+      {
+        key: 'actions',
+        header: 'Admin Actions',
+        render: (row) => (
+          <div className="mb-action-group">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => openAdjustModal(row)}
+            >
+              Adjust length
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => openDamageModal(row)}
+            >
+              Mark damaged
+            </Button>
+          </div>
+        ),
+      },
+    ];
+  }, [isAdmin, openAdjustModal, openDamageModal]);
 
   return (
     <>
@@ -365,7 +529,9 @@ export default function InventoryPage({ portal = 'employee' }) {
 
       <Modal
         open={Boolean(selectedId)}
-        onClose={() => setSelectedId(null)}
+        onClose={() => {
+          if (!adjustRollTarget && !damageRollTarget) setSelectedId(null);
+        }}
         title={detail?.name || 'Product Details'}
         size="lg"
         footer={
@@ -449,7 +615,7 @@ export default function InventoryPage({ portal = 'employee' }) {
                 />
               ) : (
                 <DataTable
-                  columns={ROLL_COLUMNS}
+                  columns={rollColumns}
                   data={detail.availableRolls}
                   rowKey="rollId"
                   caption={`Available rolls for ${detail.name}`}
@@ -459,6 +625,133 @@ export default function InventoryPage({ portal = 'employee' }) {
           </div>
         ) : null}
       </Modal>
+
+      <Modal
+        open={Boolean(adjustRollTarget)}
+        onClose={closeAdjustModal}
+        title={
+          adjustRollTarget
+            ? `Adjust Length — ${formatRollId(adjustRollTarget.rollId)}`
+            : 'Adjust Roll Length'
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeAdjustModal} disabled={adjustSubmitting}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="adjust-roll-form"
+              loading={adjustSubmitting}
+              disabled={adjustSubmitting}
+            >
+              Save Adjustment
+            </Button>
+          </>
+        }
+      >
+        {adjustRollTarget && (
+          <form id="adjust-roll-form" onSubmit={handleAdjustSubmit} noValidate className="mb-stack">
+            <div className="mb-summary-grid">
+              <div className="mb-summary-item">
+                <div className="mb-summary-item__label">Original Length</div>
+                <div className="mb-summary-item__value tabular-nums">
+                  {formatMetres(adjustRollTarget.originalLength)}
+                </div>
+              </div>
+              <div className="mb-summary-item">
+                <div className="mb-summary-item__label">Current Remaining</div>
+                <div className="mb-summary-item__value tabular-nums">
+                  {formatMetres(adjustRollTarget.remainingLength)}
+                </div>
+              </div>
+            </div>
+
+            {adjustServerError && (
+              <div className="mb-alert mb-alert--danger" role="alert">
+                <span>{adjustServerError}</span>
+              </div>
+            )}
+
+            <NumberField
+              id="adjust-new-length"
+              label="New Remaining Length (m)"
+              required
+              min={0}
+              max={adjustRollTarget.originalLength}
+              step="0.01"
+              value={adjustLength}
+              onChange={(e) => {
+                setAdjustLength(e.target.value);
+                setAdjustErrors((prev) => ({ ...prev, newLength: '' }));
+                setAdjustServerError('');
+              }}
+              error={adjustErrors.newLength}
+              hint={`Enter a value between 0 m and ${formatMetres(adjustRollTarget.originalLength)}. Setting 0 m marks the roll depleted.`}
+            />
+
+            <TextArea
+              id="adjust-reason"
+              label="Reason for Adjustment"
+              required
+              value={adjustReason}
+              onChange={(e) => {
+                setAdjustReason(e.target.value);
+                setAdjustErrors((prev) => ({ ...prev, reason: '' }));
+                setAdjustServerError('');
+              }}
+              error={adjustErrors.reason}
+              placeholder="e.g., Physical recount, damaged edge trim, or audit correction..."
+            />
+          </form>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(damageRollTarget)}
+        onClose={closeDamageModal}
+        onConfirm={handleDamageConfirm}
+        title={
+          damageRollTarget
+            ? `Mark ${formatRollId(damageRollTarget.rollId)} as Damaged?`
+            : 'Mark Roll as Damaged'
+        }
+        message="Damaged or unusable stock is permanently excluded from available inventory and cannot be cut or adjusted again. Existing stock history is preserved."
+        confirmLabel="Mark Damaged"
+        variant="danger"
+        loading={damageSubmitting}
+      >
+        {damageRollTarget && (
+          <>
+            <div className="mb-summary-item">
+              <div className="mb-summary-item__label">Remaining Length Being Written Off</div>
+              <div className="mb-summary-item__value tabular-nums">
+                {formatMetres(damageRollTarget.remainingLength)}
+              </div>
+            </div>
+
+            {damageServerError && (
+              <div className="mb-alert mb-alert--danger" role="alert">
+                <span>{damageServerError}</span>
+              </div>
+            )}
+
+            <TextArea
+              id="damage-reason"
+              label="Reason for Damage"
+              required
+              value={damageReason}
+              onChange={(e) => {
+                setDamageReason(e.target.value);
+                setDamageErrors((prev) => ({ ...prev, reason: '' }));
+                setDamageServerError('');
+              }}
+              error={damageErrors.reason}
+              placeholder="e.g., Moisture exposure, crushed core, adhesive contamination..."
+            />
+          </>
+        )}
+      </ConfirmDialog>
     </>
   );
 }

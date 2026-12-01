@@ -1172,6 +1172,12 @@
   color: var(--text-primary);
 }
 
+.mb-alert--warning {
+  background-color: var(--status-warning-bg);
+  border-color: rgba(146, 64, 14, 0.25);
+  color: var(--status-warning);
+}
+
 .mb-summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -1306,4 +1312,66 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-3);
+}
+
+/* ── Admin Dashboard & Management Layouts ─────────────────────── */
+.mb-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+@media (max-width: 1024px) {
+  .mb-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .mb-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mb-admin-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mb-admin-filter-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+}
+
+.mb-form-grid--2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 639px) {
+  .mb-form-grid--2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mb-action-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
 }

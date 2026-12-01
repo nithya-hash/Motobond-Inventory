@@ -66,3 +66,31 @@ export function getTodayDateInput() {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+export const TRANSACTION_TYPE_LABELS = {
+  receipt: 'Received',
+  cut: 'Cut',
+  adjustment: 'Adjustment',
+  damage: 'Damage',
+};
+
+export function formatSignedQuantity(row) {
+  const qty = formatMetres(row?.quantityMetres);
+  if (row?.type === 'receipt') return `+${qty}`;
+  if (row?.type === 'cut' || row?.type === 'damage') return `-${qty}`;
+  if (row?.type === 'adjustment') {
+    if (row.lengthAfter > row.lengthBefore) return `+${qty}`;
+    if (row.lengthAfter < row.lengthBefore) return `-${qty}`;
+  }
+  return qty;
+}
+
+export function formatThickness(thickness) {
+  const num = Number(thickness);
+  if (!Number.isFinite(num) || num <= 0) return '—';
+  if (num >= 1000) {
+    const mm = Number((num / 1000).toFixed(3));
+    return `${mm} mm`;
+  }
+  return `${num} µm`;
+}

@@ -148,6 +148,9 @@ async function receiveStock({ vendorId, invoiceNumber, purchaseDate, notes, item
 // ─────────────────────────────────────────────────────────────────
 async function cutRoll({ rollId, lengthMetres, notes }) {
   const cut = round2(lengthMetres);
+  if (!Number.isFinite(cut) || cut < 0.01) {
+    throw appError('Cut length must be at least 0.01 m', 400);
+  }
 
   const updated = await Roll.findOneAndUpdate(
     { rollId, status: 'available', remainingLength: { $gte: cut } },
@@ -227,12 +230,13 @@ async function adjustRoll({ rollId, newLength, reason }) {
   const newStatus = len === 0 ? 'depleted' : 'available';
 
   // new: false → returns the document BEFORE the update (true lengthBefore).
-  // The filter also guards: status ≠ damaged, and len ≤ originalLength.
+  // The filter also guards: status ≠ damaged, len ≤ originalLength, and len ≠ remainingLength.
   const before = await Roll.findOneAndUpdate(
     {
       rollId,
-      status        : { $ne: 'damaged' },
-      originalLength: { $gte: len },      // rejects if len > originalLength
+      status         : { $ne: 'damaged' },
+      originalLength : { $gte: len },     // rejects if len > originalLength
+      remainingLength: { $ne: len },      // rejects no-op adjustments
     },
     { $set: { remainingLength: len, status: newStatus } },
     { new: false }                        // return PRE-update document
@@ -243,8 +247,11 @@ async function adjustRoll({ rollId, newLength, reason }) {
     const roll = await Roll.findOne({ rollId });
     if (!roll)                     throw appError(`Roll ${rollId} not found`, 404);
     if (roll.status === 'damaged') throw appError(`Roll ${rollId} is damaged and cannot be adjusted`, 409);
-    // The only remaining reason: len > originalLength.
-    throw appError(`newLength must be between 0 and ${roll.originalLength}`, 400);
+    if (len > roll.originalLength) throw appError(`newLength must be between 0 and ${roll.originalLength}`, 400);
+    if (round2(roll.remainingLength) === len) {
+      throw appError('New length is the same as the current length; nothing to adjust', 400);
+    }
+    throw appError(`Roll ${rollId} could not be adjusted; please retry`, 409);
   }
 
   const lengthBefore = before.remainingLength;

@@ -12,6 +12,7 @@ export default function ConfirmDialog({
   cancelLabel = 'Cancel',
   variant = 'danger',
   loading = false,
+  children,
 }) {
   return (
     <Modal
@@ -29,7 +30,10 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <p style={{ color: 'var(--text-secondary)' }}>{message}</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+        {message && <p style={{ color: 'var(--text-secondary)' }}>{message}</p>}
+        {children}
+      </div>
     </Modal>
   );
 }

@@ -10,7 +10,10 @@ const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage'));
 const AddStockPage = lazy(() => import('./pages/inventory/AddStockPage'));
 const CutTapePage = lazy(() => import('./pages/inventory/CutTapePage'));
 const StockHistoryPage = lazy(() => import('./pages/inventory/StockHistoryPage'));
-const PortalPlaceholderPage = lazy(() => import('./pages/PortalPlaceholderPage'));
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
+const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'));
+const AdminVendorsPage = lazy(() => import('./pages/admin/AdminVendorsPage'));
+const AdminVendorDetailPage = lazy(() => import('./pages/admin/AdminVendorDetailPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function PageFallback() {
@@ -43,69 +46,14 @@ export default function App() {
 
               <Route path="/admin" element={<PortalLayout portal="admin" />}>
                 <Route index element={<Navigate to="dashboard" replace />} />
-                <Route
-                  path="dashboard"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Dashboard"
-                      subtitle="Inventory KPIs, valuation, low-stock panel, and recent stock movements."
-                    />
-                  }
-                />
-                <Route
-                  path="inventory"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Inventory"
-                      subtitle="View all tape products, roll counts, and low-stock filters."
-                    />
-                  }
-                />
-                <Route
-                  path="add-stock"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Add Stock"
-                      subtitle="Record vendor purchases and receive new tape rolls."
-                    />
-                  }
-                />
-                <Route
-                  path="cut-tape"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Cut Tape"
-                      subtitle="Deduct cut length from an available roll."
-                    />
-                  }
-                />
-                <Route
-                  path="history"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Stock History"
-                      subtitle="Full transaction ledger across receipts, cuts, adjustments, and damage."
-                    />
-                  }
-                />
-                <Route
-                  path="products"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Products"
-                      subtitle="Manage automotive tape SKUs, specs, pricing, and minimum stock levels."
-                    />
-                  }
-                />
-                <Route
-                  path="vendors"
-                  element={
-                    <PortalPlaceholderPage
-                      title="Vendors"
-                      subtitle="Manage tape suppliers and view vendor-wise purchase history."
-                    />
-                  }
-                />
+                <Route path="dashboard" element={<AdminDashboardPage />} />
+                <Route path="inventory" element={<InventoryPage portal="admin" />} />
+                <Route path="add-stock" element={<AddStockPage portal="admin" />} />
+                <Route path="cut-tape" element={<CutTapePage portal="admin" />} />
+                <Route path="history" element={<StockHistoryPage portal="admin" />} />
+                <Route path="products" element={<AdminProductsPage />} />
+                <Route path="vendors" element={<AdminVendorsPage />} />
+                <Route path="vendors/:id" element={<AdminVendorDetailPage />} />
               </Route>
 
               <Route path="*" element={<NotFoundPage />} />

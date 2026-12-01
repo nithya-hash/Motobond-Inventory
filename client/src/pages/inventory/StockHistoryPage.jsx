@@ -15,7 +15,13 @@ import {
   Skeleton,
   TextField,
 } from '../../components/ui';
-import { formatDateTime, formatMetres, formatRollId } from '../../utils/format';
+import {
+  formatDateTime,
+  formatMetres,
+  formatRollId,
+  formatSignedQuantity,
+  TRANSACTION_TYPE_LABELS,
+} from '../../utils/format';
 
 const PAGE_SIZE = 20;
 
@@ -23,25 +29,9 @@ const TABS = [
   { key: '', label: 'All' },
   { key: 'receipt', label: 'Received' },
   { key: 'cut', label: 'Consumed' },
+  { key: 'adjustment', label: 'Adjustments' },
+  { key: 'damage', label: 'Damaged' },
 ];
-
-const TYPE_LABELS = {
-  receipt: 'Received',
-  cut: 'Cut',
-  adjustment: 'Adjustment',
-  damage: 'Damage',
-};
-
-function formatSignedQuantity(row) {
-  const qty = formatMetres(row.quantityMetres);
-  if (row.type === 'receipt') return `+${qty}`;
-  if (row.type === 'cut' || row.type === 'damage') return `-${qty}`;
-  if (row.type === 'adjustment') {
-    if (row.lengthAfter > row.lengthBefore) return `+${qty}`;
-    if (row.lengthAfter < row.lengthBefore) return `-${qty}`;
-  }
-  return qty;
-}
 
 const COLUMNS = [
   {
@@ -58,7 +48,7 @@ const COLUMNS = [
     header: 'Type',
     render: (row) => (
       <Badge status={row.type}>
-        {TYPE_LABELS[row.type] || row.type}
+        {TRANSACTION_TYPE_LABELS[row.type] || row.type}
       </Badge>
     ),
   },

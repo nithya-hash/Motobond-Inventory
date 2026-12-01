@@ -90,7 +90,11 @@ exports.receiveStock = async (req, res, next) => {
 exports.cutRoll = async (req, res, next) => {
   try {
     const schema = z.object({
-      lengthMetres: z.number({ required_error: 'lengthMetres is required' }).positive('Must be > 0'),
+      lengthMetres: z
+        .number({ required_error: 'lengthMetres is required' })
+        .refine(v => Number.isFinite(v) && round2(v) >= 0.01, {
+          message: 'Cut length must be at least 0.01 m',
+        }),
       notes       : z.string().optional(),
     });
     const body   = schema.parse(req.body);
