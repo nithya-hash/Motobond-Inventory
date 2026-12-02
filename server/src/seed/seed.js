@@ -516,7 +516,7 @@ function applyUsageAndBuildTransactions(products, rolls, rng, anchorEnd) {
         vendor: roll.vendor,
         quantityMetres: current,
         lengthBefore: current,
-        lengthAfter: 0,
+        lengthAfter: current,
         notes: reasons[Math.floor(rng() * reasons.length)],
         createdAt: dmgDt,
         updatedAt: dmgDt,

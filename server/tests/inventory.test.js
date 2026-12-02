@@ -10,7 +10,7 @@
 
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 
-const { test, before, after, describe } = require('node:test');
+const { test, before, after, describe, mock } = require('node:test');
 const assert  = require('node:assert/strict');
 const http    = require('node:http');
 
@@ -60,9 +60,11 @@ function resolveTestMongoUri() {
 // Resolve and enforce the _test database URI BEFORE requiring app/connectDB.
 process.env.MONGODB_URI = resolveTestMongoUri();
 
-const app       = require('../src/app');
-const connectDB = require('../src/config/db');
-const mongoose  = require('mongoose');
+const app          = require('../src/app');
+const connectDB    = require('../src/config/db');
+const mongoose     = require('mongoose');
+const stockService = require('../src/services/stockService');
+const { round2 }   = require('../src/middleware/helpers');
 
 // ── Test-server helpers & ID tracking ─────────────────────────────
 let baseUrl;
@@ -147,6 +149,8 @@ before(async () => {
     await mongoose.disconnect();
     throw new Error(`Refusing to run tests against non-test database "${dbName}".`);
   }
+  const mode = await stockService.getTransactionMode();
+  console.log(`Stock atomicity mode: ${mode}`);
 
   await cleanupTestData();
 
@@ -319,6 +323,12 @@ describe('Damaged roll exclusion', () => {
     const d = await req('POST', `/rolls/${rollId}/damage`, { reason: 'Torn edge' });
     assert.equal(d.status, 200, JSON.stringify(d.body));
     assert.equal(d.body.data.roll.status, 'damaged');
+    assert.equal(d.body.data.roll.remainingLength, 100);
+    assert.equal(d.body.data.transaction.type, 'damage');
+    assert.equal(d.body.data.transaction.lengthBefore, 100);
+    assert.equal(d.body.data.transaction.lengthAfter, 100);
+    assert.equal(d.body.data.transaction.quantityMetres, 100);
+    assert.equal(d.body.data.transaction.notes, 'Torn edge');
 
     const after = await req('GET', `/products/${productId}`);
     assert.equal(after.body.data.totalLength, 0);
@@ -715,5 +725,362 @@ describe('Enquiries API', () => {
     const r = await req('PATCH', `/enquiries/${createdId}/status`, { status: 'contacted' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.data.status, 'contacted');
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 14. Atomicity on forced ledger failure (receive, cut, adjust, damage)
+// ═════════════════════════════════════════════════════════════════
+describe('Forced ledger failure atomicity', () => {
+  let productId, vendorId, rollId, rollOid;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-ATOMIC-01');
+    const v = await createTestVendor();
+    productId = p._id;
+    vendorId  = v._id;
+    const rolls = await receiveRolls(v._id, p._id, 1, 100);
+    rollId  = rolls[0].rollId;
+    rollOid = rolls[0]._id;
+  });
+
+  test('receive: forced ledger write failure leaves purchase, rolls, and ledger unchanged', async () => {
+    const Purchase    = mongoose.model('Purchase');
+    const Roll        = mongoose.model('Roll');
+    const Transaction = mongoose.model('Transaction');
+
+    const purchasesBefore = await Purchase.countDocuments({ vendor: vendorId });
+    const rollsBefore     = await Roll.countDocuments({ product: productId });
+    const txnsBefore      = await Transaction.countDocuments({ product: productId });
+    const invoiceNumber   = `TEST-FAIL-INV-${Date.now()}`;
+
+    const m = mock.method(Transaction, 'insertMany', async () => {
+      throw new Error('TEST-forced receipt ledger failure');
+    });
+    try {
+      const r = await req('POST', '/stock/receive', {
+        vendorId,
+        invoiceNumber,
+        items: [{ productId, rollCount: 2, lengthPerRoll: 50 }],
+      });
+      assert.equal(r.status, 500, JSON.stringify(r.body));
+    } finally {
+      m.mock.restore();
+    }
+
+    assert.equal(await Purchase.countDocuments({ vendor: vendorId }), purchasesBefore);
+    assert.equal(await Purchase.countDocuments({ invoiceNumber }), 0);
+    assert.equal(await Roll.countDocuments({ product: productId }), rollsBefore);
+    assert.equal(await Transaction.countDocuments({ product: productId }), txnsBefore);
+
+    // Confirm no roll lacks a receipt entry and no purchase lacks rolls.
+    const productRolls = await Roll.find({ product: productId }).select('_id').lean();
+    for (const r of productRolls) {
+      const receiptCount = await Transaction.countDocuments({ roll: r._id, type: 'receipt' });
+      assert.equal(receiptCount, 1);
+    }
+  });
+
+  test('cut: forced ledger write failure leaves roll and ledger unchanged', async () => {
+    const Roll        = mongoose.model('Roll');
+    const Transaction = mongoose.model('Transaction');
+
+    const rollBefore = await Roll.findOne({ rollId }).lean();
+    const txnsBefore = await Transaction.countDocuments({ roll: rollOid });
+
+    const m = mock.method(Transaction, 'create', async () => {
+      throw new Error('TEST-forced cut ledger failure');
+    });
+    try {
+      // Full-length cut also verifies status does not flip to depleted.
+      const r = await req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 100 });
+      assert.equal(r.status, 500, JSON.stringify(r.body));
+    } finally {
+      m.mock.restore();
+    }
+
+    const rollAfter = await Roll.findOne({ rollId }).lean();
+    assert.equal(rollAfter.remainingLength, rollBefore.remainingLength);
+    assert.equal(rollAfter.status, 'available');
+    assert.equal(await Transaction.countDocuments({ roll: rollOid }), txnsBefore);
+  });
+
+  test('adjust: forced ledger write failure leaves roll and ledger unchanged', async () => {
+    const Roll        = mongoose.model('Roll');
+    const Transaction = mongoose.model('Transaction');
+
+    const rollBefore = await Roll.findOne({ rollId }).lean();
+    const txnsBefore = await Transaction.countDocuments({ roll: rollOid });
+
+    const m = mock.method(Transaction, 'create', async () => {
+      throw new Error('TEST-forced adjust ledger failure');
+    });
+    try {
+      const r = await req('POST', `/rolls/${rollId}/adjust`, {
+        newLength: 0,
+        reason   : 'TEST-forced adjust failure',
+      });
+      assert.equal(r.status, 500, JSON.stringify(r.body));
+    } finally {
+      m.mock.restore();
+    }
+
+    const rollAfter = await Roll.findOne({ rollId }).lean();
+    assert.equal(rollAfter.remainingLength, rollBefore.remainingLength);
+    assert.equal(rollAfter.status, rollBefore.status);
+    assert.equal(await Transaction.countDocuments({ roll: rollOid }), txnsBefore);
+  });
+
+  test('damage: forced ledger write failure leaves roll and ledger unchanged', async () => {
+    const Roll        = mongoose.model('Roll');
+    const Transaction = mongoose.model('Transaction');
+
+    const rollBefore = await Roll.findOne({ rollId }).lean();
+    const txnsBefore = await Transaction.countDocuments({ roll: rollOid });
+
+    const m = mock.method(Transaction, 'create', async () => {
+      throw new Error('TEST-forced damage ledger failure');
+    });
+    try {
+      const r = await req('POST', `/rolls/${rollId}/damage`, {
+        reason: 'TEST-forced damage failure',
+      });
+      assert.equal(r.status, 500, JSON.stringify(r.body));
+    } finally {
+      m.mock.restore();
+    }
+
+    const rollAfter = await Roll.findOne({ rollId }).lean();
+    assert.equal(rollAfter.remainingLength, rollBefore.remainingLength);
+    assert.equal(rollAfter.status, 'available');
+    assert.equal(await Transaction.countDocuments({ roll: rollOid }), txnsBefore);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 15. Parallel mixed operations & partial-remaining 409 check
+// ═════════════════════════════════════════════════════════════════
+describe('Parallel mixed operations & write-conflict retries', () => {
+  let productId, vendorId;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-CONC-01');
+    const v = await createTestVendor();
+    productId = p._id;
+    vendorId  = v._id;
+  });
+
+  async function assertRollLedgerConsistent(rollId) {
+    const Roll        = mongoose.model('Roll');
+    const Transaction = mongoose.model('Transaction');
+
+    const roll = await Roll.findOne({ rollId }).lean();
+    const txns = await Transaction.find({ roll: roll._id })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+
+    const receipts = txns.filter(t => t.type === 'receipt');
+    assert.equal(receipts.length, 1, 'Expected exactly 1 receipt txn');
+    assert.equal(receipts[0].lengthBefore, 0);
+    assert.equal(receipts[0].lengthAfter, roll.originalLength);
+
+    let cutSum = 0;
+    let adjDelta = 0;
+    for (const t of txns) {
+      if (t.type === 'cut') cutSum += t.quantityMetres;
+      else if (t.type === 'adjustment') adjDelta += (t.lengthAfter - t.lengthBefore);
+      else if (t.type === 'damage') adjDelta += (t.lengthAfter - t.lengthBefore);
+    }
+    const expectedRemaining = round2(roll.originalLength - cutSum + adjDelta);
+    assert.equal(
+      roll.remainingLength,
+      expectedRemaining,
+      `Roll ${rollId} remainingLength=${roll.remainingLength} != reconciled=${expectedRemaining}`
+    );
+
+    const damageTxns = txns.filter(t => t.type === 'damage');
+    if (roll.status === 'damaged') {
+      assert.equal(damageTxns.length, 1, 'Damaged roll must have exactly 1 damage txn');
+      assert.equal(damageTxns[0].lengthBefore, roll.remainingLength);
+      assert.equal(damageTxns[0].lengthAfter, roll.remainingLength);
+      assert.equal(damageTxns[0].quantityMetres, roll.remainingLength);
+    } else {
+      assert.equal(damageTxns.length, 0, 'Non-damaged roll must have 0 damage txns');
+      assert.equal(roll.status, roll.remainingLength === 0 ? 'depleted' : 'available');
+    }
+    return { roll, txns };
+  }
+
+  test('parallel cuts leaving non-zero remainder: loser returns 409 "only X m remaining", never 500', async () => {
+    const rolls = await receiveRolls(vendorId, productId, 1, 50);
+    const rollId = rolls[0].rollId;
+
+    const results = await Promise.all([
+      req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 30 }),
+      req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 30 }),
+    ]);
+
+    const ok  = results.filter(r => r.status === 200);
+    const rej = results.filter(r => r.status === 409);
+    assert.equal(ok.length, 1, `Expected 1 success, got ${JSON.stringify(results)}`);
+    assert.equal(rej.length, 1, `Expected 1 409 rejection, got ${JSON.stringify(results)}`);
+    assert.match(rej[0].body.message, /only 20 m remaining/);
+    await assertRollLedgerConsistent(rollId);
+  });
+
+  test('cut vs adjust in parallel on same roll: remainingLength reconciles with ledger', async () => {
+    const rolls = await receiveRolls(vendorId, productId, 1, 100);
+    const rollId = rolls[0].rollId;
+
+    const [cutRes, adjRes] = await Promise.all([
+      req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 30 }),
+      req('POST', `/rolls/${rollId}/adjust`, { newLength: 50, reason: 'Parallel adjust' }),
+    ]);
+
+    assert.ok(cutRes.status === 200 || cutRes.status === 409, `Unexpected cut status ${cutRes.status}`);
+    assert.equal(adjRes.status, 200, `Unexpected adjust status ${adjRes.status}: ${JSON.stringify(adjRes.body)}`);
+    await assertRollLedgerConsistent(rollId);
+  });
+
+  test('cut vs damage in parallel on same roll: remainingLength reconciles and no entry contradicts state', async () => {
+    const rolls = await receiveRolls(vendorId, productId, 1, 100);
+    const rollId = rolls[0].rollId;
+
+    const [cutRes, dmgRes] = await Promise.all([
+      req('POST', `/rolls/${rollId}/cut`, { lengthMetres: 30 }),
+      req('POST', `/rolls/${rollId}/damage`, { reason: 'Parallel damage' }),
+    ]);
+
+    assert.equal(dmgRes.status, 200, `Unexpected damage status ${dmgRes.status}: ${JSON.stringify(dmgRes.body)}`);
+    assert.ok(cutRes.status === 200 || cutRes.status === 409, `Unexpected cut status ${cutRes.status}`);
+
+    const { roll, txns } = await assertRollLedgerConsistent(rollId);
+    assert.equal(roll.status, 'damaged');
+    const cutTxns = txns.filter(t => t.type === 'cut');
+    if (cutRes.status === 200) {
+      assert.equal(cutTxns.length, 1);
+      assert.equal(roll.remainingLength, 70);
+    } else {
+      assert.equal(cutTxns.length, 0);
+      assert.equal(roll.remainingLength, 100);
+    }
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════
+// 16. Calculation & low-stock reconciliation across stock operations
+// ═════════════════════════════════════════════════════════════════
+describe('Calculation & low-stock reconciliation', () => {
+  let productId, vendorId, roll1Id, roll2Id;
+
+  before(async () => {
+    const p = await createTestProduct('TEST-CALC-01', {
+      minStockLevel: 50,
+      purchasePrice: 3.33,
+      sellingPrice : 6,
+    });
+    const v = await createTestVendor();
+    productId = p._id;
+    vendorId  = v._id;
+  });
+
+  async function assertCalculationsMatchRolls(targetProductId) {
+    const Roll    = mongoose.model('Roll');
+    const Product = mongoose.model('Product');
+
+    const [availRolls, activeProducts, prodRes, dashRes] = await Promise.all([
+      Roll.find({ status: 'available' }).lean(),
+      Product.find({ isActive: true }).select('_id minStockLevel').lean(),
+      req('GET', `/products/${targetProductId}`),
+      req('GET', '/dashboard'),
+    ]);
+
+    assert.equal(prodRes.status, 200);
+    assert.equal(dashRes.status, 200);
+
+    // 1. Product rollCount and totalLength
+    const prodRolls = availRolls.filter(r => r.product.toString() === targetProductId.toString());
+    const expectedProdCount  = prodRolls.length;
+    const expectedProdLength = round2(prodRolls.reduce((sum, r) => sum + r.remainingLength, 0));
+    assert.equal(prodRes.body.data.rollCount, expectedProdCount);
+    assert.equal(prodRes.body.data.totalLength, expectedProdLength);
+
+    // 2. Dashboard totals (available rolls only, value rounded only at the end)
+    const expectedDashRolls  = availRolls.length;
+    const expectedDashMetres = round2(availRolls.reduce((sum, r) => sum + r.remainingLength, 0));
+    const expectedDashValue  = round2(
+      availRolls.reduce((sum, r) => sum + r.remainingLength * r.pricePerMetre, 0)
+    );
+    assert.equal(dashRes.body.data.totalAvailableRolls, expectedDashRolls);
+    assert.equal(dashRes.body.data.totalAvailableMetres, expectedDashMetres);
+    assert.equal(dashRes.body.data.totalInventoryValue, expectedDashValue);
+
+    // 3. Low-stock list (active products where available totalLength < minStockLevel)
+    const lengthByProduct = new Map();
+    for (const r of availRolls) {
+      const pid = r.product.toString();
+      lengthByProduct.set(pid, (lengthByProduct.get(pid) || 0) + r.remainingLength);
+    }
+    const expectedLowStockIds = new Set(
+      activeProducts
+        .filter(p => round2(lengthByProduct.get(p._id.toString()) || 0) < (p.minStockLevel || 0))
+        .map(p => p._id.toString())
+    );
+    const actualLowStockIds = new Set(
+      dashRes.body.data.lowStockProducts.map(p => p._id.toString())
+    );
+    assert.deepEqual(actualLowStockIds, expectedLowStockIds);
+
+    return dashRes.body.data;
+  }
+
+  test('receive → product, dashboard, and low-stock match Roll collection', async () => {
+    const rolls = await receiveRolls(vendorId, productId, 2, 40);
+    roll1Id = rolls[0].rollId;
+    roll2Id = rolls[1].rollId;
+
+    const dash = await assertCalculationsMatchRolls(productId);
+    assert.equal(dash.lowStockProducts.some(p => p._id === productId), false);
+  });
+
+  test('cut pushing product below minStockLevel → appears in low-stock list & totals match', async () => {
+    const cutRes = await req('POST', `/rolls/${roll1Id}/cut`, { lengthMetres: 35 });
+    assert.equal(cutRes.status, 200, JSON.stringify(cutRes.body));
+
+    const dash = await assertCalculationsMatchRolls(productId);
+    const lowEntry = dash.lowStockProducts.find(p => p._id === productId);
+    assert.ok(lowEntry, 'Product should appear in low-stock list after cut');
+    assert.equal(lowEntry.totalLength, 45);
+  });
+
+  test('adjust → product, dashboard, and low-stock match Roll collection', async () => {
+    const adjRes = await req('POST', `/rolls/${roll1Id}/adjust`, {
+      newLength: 20,
+      reason   : 'Recount correction',
+    });
+    assert.equal(adjRes.status, 200, JSON.stringify(adjRes.body));
+
+    const dash = await assertCalculationsMatchRolls(productId);
+    assert.equal(dash.lowStockProducts.some(p => p._id === productId), false);
+  });
+
+  test('damage pushing product below minStockLevel → appears in low-stock list & totals match', async () => {
+    const dmgRes = await req('POST', `/rolls/${roll2Id}/damage`, { reason: 'Crushed core' });
+    assert.equal(dmgRes.status, 200, JSON.stringify(dmgRes.body));
+    assert.equal(dmgRes.body.data.roll.remainingLength, 40);
+    assert.equal(dmgRes.body.data.transaction.lengthBefore, 40);
+    assert.equal(dmgRes.body.data.transaction.lengthAfter, 40);
+
+    const dash = await assertCalculationsMatchRolls(productId);
+    const lowEntry = dash.lowStockProducts.find(p => p._id === productId);
+    assert.ok(lowEntry, 'Product should appear in low-stock list after damage');
+    assert.equal(lowEntry.totalLength, 20);
+  });
+
+  test('receipt restoring stock above minStockLevel → removes product from low-stock list', async () => {
+    await receiveRolls(vendorId, productId, 1, 50);
+
+    const dash = await assertCalculationsMatchRolls(productId);
+    assert.equal(dash.lowStockProducts.some(p => p._id === productId), false);
   });
 });

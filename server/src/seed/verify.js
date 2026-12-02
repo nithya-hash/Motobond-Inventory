@@ -41,6 +41,7 @@ async function verifySeed() {
   );
 
   // 3. Reconcile every roll: originalLength - sum(cuts) +/- adjustments = remainingLength
+  //    (damage entries record lengthBefore === lengthAfter, i.e. no change to physical length)
   const txns = await Transaction.find().lean();
   const txnByRoll = new Map();
   for (const t of txns) {
@@ -57,6 +58,11 @@ async function verifySeed() {
     for (const t of rTxns) {
       if (t.type === 'cut') cutSum += t.quantityMetres;
       else if (t.type === 'adjustment') adjDelta += (t.lengthAfter - t.lengthBefore);
+      else if (t.type === 'damage') {
+        if (Math.abs(t.lengthAfter - t.lengthBefore) > 0.001) {
+          reconcileFailures++;
+        }
+      }
     }
     const expected = round2(r.originalLength - cutSum + adjDelta);
     if (Math.abs(expected - r.remainingLength) > 0.001) {

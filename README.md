@@ -41,11 +41,11 @@ Directly accessible without login credentials (per PRD Note 3):
 
 ### C. Admin Portal (`/admin/*`)
 Directly accessible without login credentials (per PRD Note 3); shares the four inventory pages (`portal="admin"`) and adds:
-- **Dashboard (`/admin/dashboard`)**: KPI cards for active products, available rolls, total available metres, and total inventory value (`GET /api/dashboard`), a low-stock alert banner and panel with quick `Edit minimum` action, and the latest 10 stock movements.
+- **Dashboard (`/admin/dashboard`)**: KPI cards for active products, available rolls, total available metres, and total inventory value (`GET /api/dashboard`), a low-stock alert banner and panel with quick `Edit minimum` action, and the latest 10 stock movements. Dashboard roll, metre, and value totals count all `available` rolls—including rolls of deactivated products, since the physical stock still exists.
 - **Admin Roll Actions (on `/admin/inventory`)**: Inside the product detail modal, admins can **Adjust length** (`POST /api/rolls/:rollId/adjust` with required reason) and **Mark damaged** (`POST /api/rolls/:rollId/damage` with confirmation dialog and required reason).
 - **Product Management (`/admin/products`)**: Full CRUD (`POST /api/products`, `PUT /api/products/:id`, `PATCH /api/products/:id/status`) maintaining name, unique uppercase SKU, category, brand, width (mm), thickness (microns, with mm hint), standard roll length (m), purchase & selling price per metre (warns if selling < purchase), minimum stock level (m), and active/inactive toggle (never deletes products).
 - **Vendor Management (`/admin/vendors`, `/admin/vendors/:id`)**: Search, active filter, add/edit/deactivate/reactivate vendors, and a vendor detail page showing purchase history (`GET /api/vendors/:id/purchases`) and products purchased (`GET /api/vendors/:id/products`).
-- **Low-Stock Alerts**: Surfaced on the Admin Dashboard alert banner/panel (`minStockLevel` in metres) and via the `?stock=low` filter on Inventory.
+- **Low-Stock Alerts**: Surfaced on the Admin Dashboard alert banner/panel (`minStockLevel` in metres) and via the `?stock=low` filter on Inventory; low-stock alerts cover active products only.
 - **Enquiries (`/admin/enquiries`)**: Table of inbound website enquiries with status filter (`all`, `new`, `contacted`, `closed`), search, unread (`new`) count badge in the sidebar, and status transitions (`PATCH /api/enquiries/:id/status`).
 
 ---
@@ -65,7 +65,7 @@ Directly accessible without login credentials (per PRD Note 3); shares the four 
 ## Requirements
 
 - **Node.js**: v18.0+ or v20.0+ recommended (verified with `v22.17.0` and `npm 10.9.2`)
-- **MongoDB**: MongoDB Atlas (free M0 tier supported) or a local MongoDB server (`mongod`). **No replica set is required** — all stock updates use single-document atomic operations and explicit rollback compensation rather than multi-document transactions.
+- **MongoDB**: MongoDB Atlas (free M0 tier supported), a replica set, or a standalone local MongoDB server (`mongod`). `stockService.js` automatically detects topology on first use: it uses multi-document ACID **transactions** on Atlas / replica sets and falls back to single-document atomic operations with compensating reversals on standalone servers.
 
 ---
 
@@ -194,7 +194,9 @@ Vite proxies `/api/*` requests to `http://localhost:5001` automatically when `VI
 1. **Per-Roll Identity & Length Tracking**: Every physical roll receives an auto-incremented unique ID (`R-000001`, reserved via an atomic `Counter` `$inc`) and tracks both `originalLength` and `remainingLength` (with `0 <= remainingLength <= originalLength`).
 2. **Atomic Cutting (`cutRoll`)**: Cuts execute in a single MongoDB `findOneAndUpdate` aggregation pipeline matching `{ rollId, status: 'available', remainingLength: { $gte: cut } }`, subtracting and rounding to 2 decimals, and flipping `status` to `'depleted'` if `remainingLength === 0`.
 3. **No Over-Cut**: Requests with `cut < 0.01 m` (after 2-decimal rounding) return `400`; cuts exceeding `remainingLength` or targeting `depleted`/`damaged` rolls are rejected atomically with `409`.
-4. **Full Audit Trail**: Every stock receipt (`receipt`), cut (`cut`), manual length adjustment (`adjustment`), and damage event (`damage`) writes a `Transaction` document with `lengthBefore`, `lengthAfter`, `quantityMetres`, timestamp, and notes. If logging the `Transaction` fails, the roll mutation is reversed/restored.
+4. **Full Audit Trail & Atomicity Modes (`runAtomically`)**: Every stock receipt (`receipt`), cut (`cut`), manual length adjustment (`adjustment`), and damage event (`damage`) writes a `Transaction` document with `lengthBefore`, `lengthAfter`, `quantityMetres`, timestamp, and notes. `server/src/services/stockService.js` detects connection capabilities once and caches the result:
+   - **Transactions mode** (MongoDB Atlas or replica set): wraps roll/purchase mutations and their `Transaction` ledger writes in `session.withTransaction(...)` so they commit or abort together, with automatic retries on transient write conflicts (roll-ID `Counter` increments stay outside the transaction so receipts never serialise on the counter).
+   - **Fallback mode** (standalone `mongod`): executes single-document atomic updates and restores/deletes partial records via compensating reversals if logging the `Transaction` fails.
 5. **Damaged Stock Excluded**: Marking a roll as `'damaged'` removes it permanently from available roll counts, available metres, inventory valuation, and future cut/adjust operations; records are never deleted.
 
 ---
