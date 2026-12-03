@@ -10,7 +10,60 @@ export function canAnimateReveal() {
 }
 
 /**
- * Observes an element once via IntersectionObserver (without synchronous layout reads)
+ * Schedules non-essential work strictly after the first paint using
+ * requestAnimationFrame + requestIdleCallback (with a setTimeout fallback).
+ * Returns a cancel function for cleanup.
+ */
+export function scheduleAfterFirstPaint(fn, idleTimeout = 250) {
+  if (typeof window === 'undefined') return () => {};
+  let rafId = 0;
+  let idleId = 0;
+  let timerId = 0;
+
+  rafId = window.requestAnimationFrame(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(fn, { timeout: idleTimeout });
+    } else {
+      timerId = window.setTimeout(fn, 1);
+    }
+  });
+
+  return () => {
+    window.cancelAnimationFrame(rafId);
+    if (idleId && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(idleId);
+    }
+    if (timerId) {
+      window.clearTimeout(timerId);
+    }
+  };
+}
+
+// Single shared IntersectionObserver for all Reveal elements (zero layout reads).
+let sharedObserver = null;
+const revealCallbacks = new Map();
+
+function getSharedRevealObserver() {
+  if (sharedObserver || typeof IntersectionObserver === 'undefined') {
+    return sharedObserver;
+  }
+  sharedObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const cb = revealCallbacks.get(entry.target);
+        revealCallbacks.delete(entry.target);
+        sharedObserver.unobserve(entry.target);
+        if (cb) cb();
+      }
+    },
+    { threshold: 0.15, rootMargin: '0px 0px -48px 0px' }
+  );
+  return sharedObserver;
+}
+
+/**
+ * Observes an element once via the shared IntersectionObserver (without layout reads)
  * and marks it visible when it enters the viewport.
  */
 export function useReveal() {
@@ -25,33 +78,22 @@ export function useReveal() {
       return undefined;
     }
 
-    let rafId = 0;
-    let timerId = 0;
-    let observer;
-
-    rafId = window.requestAnimationFrame(() => {
-      timerId = window.setTimeout(() => {
-        observer = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (entry.isIntersecting) {
-                setVisible(true);
-                observer.disconnect();
-                break;
-              }
-            }
-          },
-          { threshold: 0.15, rootMargin: '0px 0px -48px 0px' }
-        );
-
-        observer.observe(el);
-      }, 0);
+    const cancelSchedule = scheduleAfterFirstPaint(() => {
+      const observer = getSharedRevealObserver();
+      if (!observer) {
+        setVisible(true);
+        return;
+      }
+      revealCallbacks.set(el, () => setVisible(true));
+      observer.observe(el);
     });
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
-      if (observer) observer.disconnect();
+      cancelSchedule();
+      revealCallbacks.delete(el);
+      if (sharedObserver) {
+        sharedObserver.unobserve(el);
+      }
     };
   }, [visible]);
 

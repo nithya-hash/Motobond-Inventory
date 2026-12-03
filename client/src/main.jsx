@@ -4,9 +4,12 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
 import App from './App';
+import { scheduleAfterFirstPaint } from './components/Reveal';
 import { initAnalytics } from './utils/analytics';
 
-initAnalytics();
+scheduleAfterFirstPaint(() => {
+  initAnalytics();
+}, 1000);
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
-import Reveal, { canAnimateReveal } from '../components/Reveal';
+import { canAnimateReveal, scheduleAfterFirstPaint } from '../components/Reveal';
 import { TAPE_CATEGORIES } from '../config/catalog';
 import { SITE_CONFIG } from '../config/site';
 import '../styles/public.css';
@@ -19,16 +19,15 @@ const FOOTER_PRODUCTS = TAPE_CATEGORIES.slice(0, 6);
 
 export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const headerRef = useRef(null);
   const sentinelRef = useRef(null);
   const { pathname } = useLocation();
+  const prevPathnameRef = useRef(pathname);
 
   useEffect(() => {
-    let rafId = 0;
-    let timerId = 0;
     let observer;
 
-    const startAfterPaint = () => {
+    const cancelSchedule = scheduleAfterFirstPaint(() => {
       if (canAnimateReveal()) {
         document.documentElement.classList.add('js-reveal-ready');
       }
@@ -37,21 +36,18 @@ export default function PublicLayout() {
       if (sentinel && typeof IntersectionObserver !== 'undefined') {
         observer = new IntersectionObserver(
           ([entry]) => {
-            setScrolled(!entry.isIntersecting);
+            if (headerRef.current) {
+              headerRef.current.classList.toggle('mb-public-header--scrolled', !entry.isIntersecting);
+            }
           },
           { threshold: 0 }
         );
         observer.observe(sentinel);
       }
-    };
-
-    rafId = window.requestAnimationFrame(() => {
-      timerId = window.setTimeout(startAfterPaint, 0);
     });
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
+      cancelSchedule();
       if (observer) observer.disconnect();
       document.documentElement.classList.remove('js-reveal-ready');
     };
@@ -59,7 +55,10 @@ export default function PublicLayout() {
 
   useEffect(() => {
     setMenuOpen(false);
-    window.scrollTo(0, 0);
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      window.scrollTo(0, 0);
+    }
   }, [pathname]);
 
   const navLinkClass = ({ isActive }) =>
@@ -76,7 +75,7 @@ export default function PublicLayout() {
         Skip to main content
       </a>
 
-      <header className={`mb-public-header ${scrolled ? 'mb-public-header--scrolled' : ''}`}>
+      <header ref={headerRef} className="mb-public-header">
         <div className="container mb-public-header__inner">
           <Link to="/" className="mb-brand">
             <BrandMark />
@@ -161,7 +160,7 @@ export default function PublicLayout() {
       <footer className="mb-public-footer">
         <div className="container">
           <div className="mb-public-footer__grid mb-public-footer__grid--4">
-            <Reveal delay={0}>
+            <div>
               <div className="mb-brand" style={{ color: '#FFFFFF', marginBottom: 'var(--space-3)' }}>
                 <BrandMark />
                 <span>{SITE_CONFIG.companyName}</span>
@@ -180,9 +179,9 @@ export default function PublicLayout() {
                 </div>
                 <div>{SITE_CONFIG.contact.address.formatted}</div>
               </div>
-            </Reveal>
+            </div>
 
-            <Reveal delay={75}>
+            <div>
               <h2 className="mb-public-footer__heading">Quick Links</h2>
               <ul className="mb-public-footer__links">
                 {PUBLIC_NAV_LINKS.map((item) => (
@@ -194,9 +193,9 @@ export default function PublicLayout() {
                   <a href="/sitemap.xml">Sitemap</a>
                 </li>
               </ul>
-            </Reveal>
+            </div>
 
-            <Reveal delay={150}>
+            <div>
               <h2 className="mb-public-footer__heading">Products</h2>
               <ul className="mb-public-footer__links">
                 {FOOTER_PRODUCTS.map((cat) => (
@@ -208,9 +207,9 @@ export default function PublicLayout() {
                   <Link to="/products">View all 12 categories</Link>
                 </li>
               </ul>
-            </Reveal>
+            </div>
 
-            <Reveal delay={225}>
+            <div>
               <h2 className="mb-public-footer__heading">Portals</h2>
               <ul className="mb-public-footer__links">
                 <li>
@@ -220,7 +219,7 @@ export default function PublicLayout() {
                   <Link to="/admin/dashboard">Admin Portal</Link>
                 </li>
               </ul>
-            </Reveal>
+            </div>
           </div>
 
           <div className="mb-public-footer__bottom">

@@ -1,7 +1,8 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import Seo from '../components/Seo';
+import { scheduleAfterFirstPaint } from '../components/Reveal';
 import { ROUTE_SEO_MAP } from '../config/routesSeo';
 import { SITE_CONFIG } from '../config/site';
 import { HeroRollIllustration } from '../components/public/TapeIllustration';
@@ -11,6 +12,69 @@ const ProductsSection = lazy(() => import('../components/public/ProductsSection'
 const IndustriesSection = lazy(() => import('../components/public/IndustriesSection'));
 const CapabilitiesSection = lazy(() => import('../components/public/CapabilitiesSection'));
 const ContactSection = lazy(() => import('../components/public/ContactSection'));
+
+// Single shared IntersectionObserver to mount below-the-fold sections within 300px of viewport.
+let sectionObserver = null;
+const sectionCallbacks = new Map();
+
+function getSharedSectionObserver() {
+  if (sectionObserver || typeof IntersectionObserver === 'undefined') {
+    return sectionObserver;
+  }
+  sectionObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const cb = sectionCallbacks.get(entry.target);
+        sectionCallbacks.delete(entry.target);
+        sectionObserver.unobserve(entry.target);
+        if (cb) cb();
+      }
+    },
+    { rootMargin: '300px 0px', threshold: 0 }
+  );
+  return sectionObserver;
+}
+
+function LazySection({ id, placeholderClass, children }) {
+  const ref = useRef(null);
+  const [mounted, setMounted] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    if (typeof IntersectionObserver === 'undefined') return true;
+    return Boolean(id && window.location.hash === `#${id}`);
+  });
+
+  useEffect(() => {
+    if (mounted) return undefined;
+    const el = ref.current;
+    if (!el) return undefined;
+
+    const cancelSchedule = scheduleAfterFirstPaint(() => {
+      const observer = getSharedSectionObserver();
+      if (!observer) {
+        setMounted(true);
+        return;
+      }
+      sectionCallbacks.set(el, () => setMounted(true));
+      observer.observe(el);
+    });
+
+    return () => {
+      cancelSchedule();
+      sectionCallbacks.delete(el);
+      if (sectionObserver) {
+        sectionObserver.unobserve(el);
+      }
+    };
+  }, [mounted]);
+
+  const fallback = <div id={id} className={placeholderClass} aria-hidden="true" />;
+  if (!mounted) {
+    return <div ref={ref} id={id} className={placeholderClass} aria-hidden="true" />;
+  }
+
+  return <Suspense fallback={fallback}>{children}</Suspense>;
+}
 
 const HOME_SEO = ROUTE_SEO_MAP['/'];
 
@@ -122,60 +186,37 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <Suspense
-        fallback={
-          <div
-            className="mb-pub-section mb-pub-section--subtle mb-section-placeholder--overview"
-            aria-hidden="true"
-          />
-        }
-      >
+      <LazySection placeholderClass="mb-pub-section mb-pub-section--subtle mb-section-placeholder--overview">
         <CompanyOverviewSection compact />
-      </Suspense>
+      </LazySection>
 
-      <Suspense
-        fallback={
-          <div
-            className="mb-pub-section mb-pub-section--canvas mb-section-placeholder--products"
-            aria-hidden="true"
-          />
-        }
+      <LazySection
+        id="products"
+        placeholderClass="mb-pub-section mb-pub-section--canvas mb-section-placeholder--products"
       >
         <ProductsSection mode="summary" headingLevel="h2" />
-      </Suspense>
+      </LazySection>
 
-      <Suspense
-        fallback={
-          <div
-            className="mb-pub-section mb-pub-section--ink mb-section-placeholder--industries"
-            aria-hidden="true"
-          />
-        }
+      <LazySection
+        id="industries"
+        placeholderClass="mb-pub-section mb-pub-section--ink mb-section-placeholder--industries"
       >
         <IndustriesSection mode="summary" headingLevel="h2" />
-      </Suspense>
+      </LazySection>
 
-      <Suspense
-        fallback={
-          <div
-            className="mb-pub-section mb-pub-section--subtle mb-section-placeholder--capabilities"
-            aria-hidden="true"
-          />
-        }
+      <LazySection
+        id="capabilities"
+        placeholderClass="mb-pub-section mb-pub-section--subtle mb-section-placeholder--capabilities"
       >
         <CapabilitiesSection mode="summary" headingLevel="h2" />
-      </Suspense>
+      </LazySection>
 
-      <Suspense
-        fallback={
-          <div
-            className="mb-pub-section mb-pub-section--canvas mb-section-placeholder--contact"
-            aria-hidden="true"
-          />
-        }
+      <LazySection
+        id="contact"
+        placeholderClass="mb-pub-section mb-pub-section--canvas mb-section-placeholder--contact"
       >
         <ContactSection mode="summary" headingLevel="h2" />
-      </Suspense>
+      </LazySection>
     </>
   );
 }
