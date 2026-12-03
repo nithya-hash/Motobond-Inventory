@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
@@ -20,21 +20,33 @@ const FOOTER_PRODUCTS = TAPE_CATEGORIES.slice(0, 6);
 export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const sentinelRef = useRef(null);
   const { pathname } = useLocation();
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!canAnimateReveal()) return undefined;
-    document.documentElement.classList.add('js-reveal-ready');
+    const rafId = window.requestAnimationFrame(() => {
+      document.documentElement.classList.add('js-reveal-ready');
+    });
     return () => {
+      window.cancelAnimationFrame(rafId);
       document.documentElement.classList.remove('js-reveal-ready');
     };
   }, []);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setScrolled(!entry.isIntersecting);
+      },
+      { threshold: 0 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -47,6 +59,11 @@ export default function PublicLayout() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div
+        ref={sentinelRef}
+        aria-hidden="true"
+        style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 8, pointerEvents: 'none' }}
+      />
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>

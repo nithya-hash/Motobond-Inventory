@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -10,24 +10,17 @@ export function canAnimateReveal() {
 }
 
 /**
- * Observes an element once and marks it visible when it enters the viewport.
- * Elements already in or above the viewport on mount are marked visible
- * synchronously before paint so they never flash hidden.
+ * Observes an element once via IntersectionObserver (without synchronous layout reads)
+ * and marks it visible when it enters the viewport.
  */
 export function useReveal() {
   const ref = useRef(null);
   const [visible, setVisible] = useState(() => !canAnimateReveal());
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (visible) return undefined;
     const el = ref.current;
     if (!el || !canAnimateReveal()) {
-      setVisible(true);
-      return undefined;
-    }
-
-    const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight) {
       setVisible(true);
       return undefined;
     }
