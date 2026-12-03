@@ -146,7 +146,7 @@
 
 @media (max-width: 1024px) {
   .mb-hero__grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
   }
 
@@ -165,7 +165,7 @@
   }
 
   .mb-hero-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -193,6 +193,10 @@
   gap: var(--space-8);
   align-items: end;
   margin-bottom: var(--space-12);
+}
+
+.mb-pub-section__head > * {
+  min-width: 0;
 }
 
 .mb-pub-eyebrow {
@@ -254,7 +258,7 @@
   }
 
   .mb-pub-section__head {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     margin-bottom: var(--space-8);
   }
@@ -271,7 +275,23 @@
 
   .mb-pub-grid-3,
   .mb-pub-grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mb-pub-section .mb-btn,
+  .mb-hero .mb-btn {
+    white-space: normal;
+    text-align: center;
+    height: auto;
+    min-height: 40px;
+    padding-block: 10px;
+    max-width: 100%;
+  }
+
+  .mb-pub-section .mb-btn--lg,
+  .mb-hero .mb-btn--lg {
+    min-height: 48px;
+    padding-block: 12px;
   }
 }
 
@@ -309,6 +329,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-3);
 }
 
@@ -481,6 +502,8 @@
   gap: var(--space-3);
   color: var(--text-secondary);
   font-size: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .mb-pub-contact-item svg {
@@ -539,12 +562,16 @@
 
 @media (max-width: 1024px) {
   .mb-pub-contact-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
   }
 }
 
 @media (max-width: 639px) {
+  .mb-pub-cta-band {
+    padding: var(--space-6);
+  }
+
   .mb-pub-contact-panel {
     padding: var(--space-6);
   }
@@ -569,6 +596,7 @@
   gap: 6px;
   font-size: 13px;
   color: var(--text-on-ink-muted);
+  overflow-wrap: anywhere;
 }
 
 .mb-public-footer__contact a {
@@ -583,11 +611,15 @@
 
 @media (max-width: 639px) {
   .mb-public-footer__grid--4 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* ── Scroll Reveal (progressive enhancement via .js-reveal-ready) ── */
+.mb-reveal {
+  min-width: 0;
+  max-width: 100%;
+}
 html.js-reveal-ready .mb-reveal {
   opacity: 0;
   transform: translateY(24px);
