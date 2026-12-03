@@ -1,11 +1,12 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
-import { Skeleton, ToastProvider } from './components/ui';
+import Skeleton from './components/ui/Skeleton';
+import { ToastProvider } from './components/ui/Toast';
+import PublicLayout from './layouts/PublicLayout';
+import LandingPage from './pages/LandingPage';
 
-const PublicLayout = lazy(() => import('./layouts/PublicLayout'));
 const PortalLayout = lazy(() => import('./layouts/PortalLayout'));
-const LandingPage = lazy(() => import('./pages/LandingPage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 const IndustriesPage = lazy(() => import('./pages/IndustriesPage'));
 const CapabilitiesPage = lazy(() => import('./pages/CapabilitiesPage'));

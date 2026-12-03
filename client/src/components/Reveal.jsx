@@ -25,21 +25,34 @@ export function useReveal() {
       return undefined;
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            observer.disconnect();
-            break;
-          }
-        }
-      },
-      { threshold: 0.15, rootMargin: '0px 0px -48px 0px' }
-    );
+    let rafId = 0;
+    let timerId = 0;
+    let observer;
 
-    observer.observe(el);
-    return () => observer.disconnect();
+    rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                setVisible(true);
+                observer.disconnect();
+                break;
+              }
+            }
+          },
+          { threshold: 0.15, rootMargin: '0px 0px -48px 0px' }
+        );
+
+        observer.observe(el);
+      }, 0);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      if (observer) observer.disconnect();
+    };
   }, [visible]);
 
   return [ref, visible];

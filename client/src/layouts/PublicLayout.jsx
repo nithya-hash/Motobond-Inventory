@@ -24,29 +24,37 @@ export default function PublicLayout() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    if (!canAnimateReveal()) return undefined;
-    const rafId = window.requestAnimationFrame(() => {
-      document.documentElement.classList.add('js-reveal-ready');
+    let rafId = 0;
+    let timerId = 0;
+    let observer;
+
+    const startAfterPaint = () => {
+      if (canAnimateReveal()) {
+        document.documentElement.classList.add('js-reveal-ready');
+      }
+
+      const sentinel = sentinelRef.current;
+      if (sentinel && typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver(
+          ([entry]) => {
+            setScrolled(!entry.isIntersecting);
+          },
+          { threshold: 0 }
+        );
+        observer.observe(sentinel);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(startAfterPaint, 0);
     });
+
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      if (observer) observer.disconnect();
       document.documentElement.classList.remove('js-reveal-ready');
     };
-  }, []);
-
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setScrolled(!entry.isIntersecting);
-      },
-      { threshold: 0 }
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {

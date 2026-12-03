@@ -1,15 +1,16 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import Seo from '../components/Seo';
 import { ROUTE_SEO_MAP } from '../config/routesSeo';
 import { SITE_CONFIG } from '../config/site';
 import { HeroRollIllustration } from '../components/public/TapeIllustration';
-import CompanyOverviewSection from '../components/public/CompanyOverviewSection';
-import ProductsSection from '../components/public/ProductsSection';
-import IndustriesSection from '../components/public/IndustriesSection';
-import CapabilitiesSection from '../components/public/CapabilitiesSection';
-import ContactSection from '../components/public/ContactSection';
+
+const CompanyOverviewSection = lazy(() => import('../components/public/CompanyOverviewSection'));
+const ProductsSection = lazy(() => import('../components/public/ProductsSection'));
+const IndustriesSection = lazy(() => import('../components/public/IndustriesSection'));
+const CapabilitiesSection = lazy(() => import('../components/public/CapabilitiesSection'));
+const ContactSection = lazy(() => import('../components/public/ContactSection'));
 
 const HOME_SEO = ROUTE_SEO_MAP['/'];
 
@@ -121,11 +122,60 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <CompanyOverviewSection compact />
-      <ProductsSection mode="summary" headingLevel="h2" />
-      <IndustriesSection mode="summary" headingLevel="h2" />
-      <CapabilitiesSection mode="summary" headingLevel="h2" />
-      <ContactSection mode="summary" headingLevel="h2" />
+      <Suspense
+        fallback={
+          <div
+            className="mb-pub-section mb-pub-section--subtle mb-section-placeholder--overview"
+            aria-hidden="true"
+          />
+        }
+      >
+        <CompanyOverviewSection compact />
+      </Suspense>
+
+      <Suspense
+        fallback={
+          <div
+            className="mb-pub-section mb-pub-section--canvas mb-section-placeholder--products"
+            aria-hidden="true"
+          />
+        }
+      >
+        <ProductsSection mode="summary" headingLevel="h2" />
+      </Suspense>
+
+      <Suspense
+        fallback={
+          <div
+            className="mb-pub-section mb-pub-section--ink mb-section-placeholder--industries"
+            aria-hidden="true"
+          />
+        }
+      >
+        <IndustriesSection mode="summary" headingLevel="h2" />
+      </Suspense>
+
+      <Suspense
+        fallback={
+          <div
+            className="mb-pub-section mb-pub-section--subtle mb-section-placeholder--capabilities"
+            aria-hidden="true"
+          />
+        }
+      >
+        <CapabilitiesSection mode="summary" headingLevel="h2" />
+      </Suspense>
+
+      <Suspense
+        fallback={
+          <div
+            className="mb-pub-section mb-pub-section--canvas mb-section-placeholder--contact"
+            aria-hidden="true"
+          />
+        }
+      >
+        <ContactSection mode="summary" headingLevel="h2" />
+      </Suspense>
     </>
   );
 }

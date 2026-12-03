@@ -648,3 +648,24 @@ html.js-reveal-ready .mb-reveal.mb-reveal--visible {
     transition: none;
   }
 }
+
+/* ── Reserved min-heights for lazy below-the-fold sections (CLS = 0) ── */
+.mb-section-placeholder--overview {
+  min-height: 480px;
+}
+
+.mb-section-placeholder--products {
+  min-height: 920px;
+}
+
+.mb-section-placeholder--industries {
+  min-height: 680px;
+}
+
+.mb-section-placeholder--capabilities {
+  min-height: 680px;
+}
+
+.mb-section-placeholder--contact {
+  min-height: 640px;
+}
