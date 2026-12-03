@@ -29,9 +29,9 @@ import {
   TextField,
   useToast,
 } from '../../components/ui';
+import { PAGE_SIZE } from '../../utils/constants';
 import { formatCurrency, formatMetres, formatThickness, round2 } from '../../utils/format';
 
-const PAGE_SIZE = 20;
 const NEW_CATEGORY_VALUE = '__new__';
 const SKU_REGEX = /^[A-Z0-9\-_]+$/;
 

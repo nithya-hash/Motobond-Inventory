@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
+import Reveal, { canAnimateReveal } from '../components/Reveal';
 import { TAPE_CATEGORIES } from '../config/catalog';
 import { SITE_CONFIG } from '../config/site';
 import '../styles/public.css';
@@ -18,7 +19,23 @@ const FOOTER_PRODUCTS = TAPE_CATEGORIES.slice(0, 6);
 
 export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    if (!canAnimateReveal()) return undefined;
+    document.documentElement.classList.add('js-reveal-ready');
+    return () => {
+      document.documentElement.classList.remove('js-reveal-ready');
+    };
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -34,7 +51,7 @@ export default function PublicLayout() {
         Skip to main content
       </a>
 
-      <header className="mb-public-header">
+      <header className={`mb-public-header ${scrolled ? 'mb-public-header--scrolled' : ''}`}>
         <div className="container mb-public-header__inner">
           <Link to="/" className="mb-brand">
             <BrandMark />
@@ -119,7 +136,7 @@ export default function PublicLayout() {
       <footer className="mb-public-footer">
         <div className="container">
           <div className="mb-public-footer__grid mb-public-footer__grid--4">
-            <div>
+            <Reveal delay={0}>
               <div className="mb-brand" style={{ color: '#FFFFFF', marginBottom: 'var(--space-3)' }}>
                 <BrandMark />
                 <span>{SITE_CONFIG.companyName}</span>
@@ -138,9 +155,9 @@ export default function PublicLayout() {
                 </div>
                 <div>{SITE_CONFIG.contact.address.formatted}</div>
               </div>
-            </div>
+            </Reveal>
 
-            <div>
+            <Reveal delay={75}>
               <h2 className="mb-public-footer__heading">Quick Links</h2>
               <ul className="mb-public-footer__links">
                 {PUBLIC_NAV_LINKS.map((item) => (
@@ -152,9 +169,9 @@ export default function PublicLayout() {
                   <a href="/sitemap.xml">Sitemap</a>
                 </li>
               </ul>
-            </div>
+            </Reveal>
 
-            <div>
+            <Reveal delay={150}>
               <h2 className="mb-public-footer__heading">Products</h2>
               <ul className="mb-public-footer__links">
                 {FOOTER_PRODUCTS.map((cat) => (
@@ -166,9 +183,9 @@ export default function PublicLayout() {
                   <Link to="/products">View all 12 categories</Link>
                 </li>
               </ul>
-            </div>
+            </Reveal>
 
-            <div>
+            <Reveal delay={225}>
               <h2 className="mb-public-footer__heading">Portals</h2>
               <ul className="mb-public-footer__links">
                 <li>
@@ -178,7 +195,7 @@ export default function PublicLayout() {
                   <Link to="/admin/dashboard">Admin Portal</Link>
                 </li>
               </ul>
-            </div>
+            </Reveal>
           </div>
 
           <div className="mb-public-footer__bottom">

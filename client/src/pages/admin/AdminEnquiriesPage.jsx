@@ -18,9 +18,8 @@ import {
   Skeleton,
   useToast,
 } from '../../components/ui';
+import { PAGE_SIZE } from '../../utils/constants';
 import { formatDateTime } from '../../utils/format';
-
-const PAGE_SIZE = 20;
 
 const STATUS_TABS = [
   { key: 'all', label: 'All' },

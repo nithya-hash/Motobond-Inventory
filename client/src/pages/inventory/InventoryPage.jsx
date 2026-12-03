@@ -29,6 +29,7 @@ import {
   TextArea,
   useToast,
 } from '../../components/ui';
+import { PAGE_SIZE } from '../../utils/constants';
 import {
   formatDate,
   formatMetres,
@@ -36,8 +37,6 @@ import {
   formatThickness,
   round2,
 } from '../../utils/format';
-
-const PAGE_SIZE = 20;
 
 const STOCK_OPTIONS = [
   { value: 'all', label: 'All' },

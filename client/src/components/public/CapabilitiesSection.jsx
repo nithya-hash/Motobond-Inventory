@@ -10,6 +10,7 @@ import {
   Scissors,
 } from 'lucide-react';
 import { CAPABILITIES_LIST } from '../../config/catalog';
+import Reveal from '../Reveal';
 
 const CAPABILITY_ICONS = {
   'bulk-roll-supply': Boxes,
@@ -31,33 +32,37 @@ export default function CapabilitiesSection({ mode = 'full', headingLevel = 'h2'
       aria-labelledby="capabilities-heading"
     >
       <div className="container">
-        <div className="mb-pub-section__head">
-          <div>
-            <p className="mb-pub-eyebrow">Converting &amp; Supply</p>
-            <HeadingTag
-              id="capabilities-heading"
-              className={headingLevel === 'h1' ? 'mb-pub-page-title' : 'mb-pub-title'}
-            >
-              Roll converting and supply built around production schedules.
-            </HeadingTag>
+        <Reveal>
+          <div className="mb-pub-section__head">
+            <div>
+              <p className="mb-pub-eyebrow">Converting &amp; Supply</p>
+              <HeadingTag
+                id="capabilities-heading"
+                className={headingLevel === 'h1' ? 'mb-pub-page-title' : 'mb-pub-title'}
+              >
+                Roll converting and supply built around production schedules.
+              </HeadingTag>
+            </div>
+            <p className="mb-pub-lead">
+              Whether your line consumes full master rolls or cut-to-length batches, every roll is
+              tracked individually from procurement to dispatch.
+            </p>
           </div>
-          <p className="mb-pub-lead">
-            Whether your line consumes full master rolls or cut-to-length batches, every roll is
-            tracked individually from procurement to dispatch.
-          </p>
-        </div>
+        </Reveal>
 
         <div className="mb-pub-grid-3">
-          {CAPABILITIES_LIST.map((cap) => {
+          {CAPABILITIES_LIST.map((cap, idx) => {
             const Icon = CAPABILITY_ICONS[cap.id] || Boxes;
             return (
-              <article key={cap.id} className="mb-pub-card">
-                <div className="mb-pub-card__icon" aria-hidden="true">
-                  <Icon size={20} />
-                </div>
-                <h3 className="mb-pub-card__title">{cap.title}</h3>
-                <p className="mb-pub-card__body">{cap.summary}</p>
-              </article>
+              <Reveal key={cap.id} delay={(idx % 6) * 75} className="mb-reveal--fill">
+                <article className="mb-pub-card">
+                  <div className="mb-pub-card__icon" aria-hidden="true">
+                    <Icon size={20} />
+                  </div>
+                  <h3 className="mb-pub-card__title">{cap.title}</h3>
+                  <p className="mb-pub-card__body">{cap.summary}</p>
+                </article>
+              </Reveal>
             );
           })}
         </div>
@@ -70,18 +75,20 @@ export default function CapabilitiesSection({ mode = 'full', headingLevel = 'h2'
             </Link>
           </div>
         ) : (
-          <div className="mb-pub-cta-band">
-            <div>
-              <h2 className="mb-pub-cta-band__title">Need custom roll lengths or multi-width supply?</h2>
-              <p className="mb-pub-cta-band__desc">
-                Share your width, thickness, and roll length requirements with our team for a tailored quotation.
-              </p>
+          <Reveal>
+            <div className="mb-pub-cta-band">
+              <div>
+                <h2 className="mb-pub-cta-band__title">Need custom roll lengths or multi-width supply?</h2>
+                <p className="mb-pub-cta-band__desc">
+                  Share your width, thickness, and roll length requirements with our team for a tailored quotation.
+                </p>
+              </div>
+              <Link to="/contact" className="mb-btn mb-btn--primary mb-btn--lg">
+                Request a quote
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
             </div>
-            <Link to="/contact" className="mb-btn mb-btn--primary mb-btn--lg">
-              Request a quote
-              <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-          </div>
+          </Reveal>
         )}
       </div>
     </section>

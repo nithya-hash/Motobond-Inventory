@@ -15,6 +15,7 @@ import {
   Skeleton,
   TextField,
 } from '../../components/ui';
+import { PAGE_SIZE } from '../../utils/constants';
 import {
   formatDateTime,
   formatMetres,
@@ -22,8 +23,6 @@ import {
   formatSignedQuantity,
   TRANSACTION_TYPE_LABELS,
 } from '../../utils/format';
-
-const PAGE_SIZE = 20;
 
 const TABS = [
   { key: '', label: 'All' },

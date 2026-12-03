@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Mail, MapPin, Phone, User } from 'lucide-react';
 import {
@@ -22,10 +22,9 @@ import {
   Skeleton,
   useToast,
 } from '../../components/ui';
+import { PAGE_SIZE } from '../../utils/constants';
 import { formatCurrency, formatDate, formatMetres } from '../../utils/format';
 import VendorFormModal from './VendorFormModal';
-
-const PURCHASES_PAGE_SIZE = 20;
 
 const PURCHASE_COLUMNS = [
   {
@@ -131,9 +130,15 @@ export default function AdminVendorDetailPage() {
   const { id } = useParams();
   const { addToast } = useToast();
   const [purchasesPage, setPurchasesPage] = useState(1);
+  const [productsPage, setProductsPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [statusSubmitting, setStatusSubmitting] = useState(false);
+
+  useEffect(() => {
+    setPurchasesPage(1);
+    setProductsPage(1);
+  }, [id]);
 
   const {
     data: vendor,
@@ -150,7 +155,7 @@ export default function AdminVendorDetailPage() {
     refetch: refetchPurchases,
   } = useFetch(
     ({ signal }) =>
-      getVendorPurchases(id, { page: purchasesPage, limit: PURCHASES_PAGE_SIZE }, { signal }),
+      getVendorPurchases(id, { page: purchasesPage, limit: PAGE_SIZE }, { signal }),
     [id, purchasesPage]
   );
 
@@ -187,6 +192,13 @@ export default function AdminVendorDetailPage() {
 
   const purchases = Array.isArray(purchasesData) ? purchasesData : [];
   const products = Array.isArray(productsData) ? productsData : [];
+  const productsTotal = products.length;
+  const productsPages = Math.max(1, Math.ceil(productsTotal / PAGE_SIZE));
+  const safeProductsPage = Math.min(productsPage, productsPages);
+  const paginatedProducts = products.slice(
+    (safeProductsPage - 1) * PAGE_SIZE,
+    safeProductsPage * PAGE_SIZE
+  );
 
   return (
     <>
@@ -365,11 +377,21 @@ export default function AdminVendorDetailPage() {
                 description="Products received from this vendor will appear here with roll and metre totals."
               />
             ) : (
-              <DataTable
-                columns={PRODUCT_COLUMNS}
-                data={products}
-                caption={`Products purchased from ${vendor.name}`}
-              />
+              <>
+                <DataTable
+                  columns={PRODUCT_COLUMNS}
+                  data={paginatedProducts}
+                  caption={`Products purchased from ${vendor.name}`}
+                />
+                <div style={{ padding: '0 var(--space-6) var(--space-4)' }}>
+                  <Pagination
+                    page={safeProductsPage}
+                    pages={productsPages}
+                    total={productsTotal}
+                    onPageChange={setProductsPage}
+                  />
+                </div>
+              </>
             )}
           </Card>
         </div>

@@ -1,5 +1,14 @@
 /* Motobond Industries — Public Website Layout & Marketing Styles */
 
+/* ── Sticky Header Scroll Shadow ──────────────────────────────── */
+.mb-public-header {
+  transition: box-shadow var(--transition-base), border-color var(--transition-base);
+}
+
+.mb-public-header--scrolled {
+  box-shadow: var(--shadow-md);
+}
+
 /* ── Active Navigation & Mobile Drawer ────────────────────────── */
 .mb-public-nav__link {
   position: relative;
@@ -275,12 +284,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  transition: transform var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    transform var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .mb-pub-card:hover {
   transform: translateY(-2px);
   border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .mb-pub-card--on-ink {
@@ -571,5 +584,35 @@
 @media (max-width: 639px) {
   .mb-public-footer__grid--4 {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ── Scroll Reveal (progressive enhancement via .js-reveal-ready) ── */
+html.js-reveal-ready .mb-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 600ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+    transform 600ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+}
+
+html.js-reveal-ready .mb-reveal.mb-reveal--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mb-reveal--fill {
+  height: 100%;
+}
+
+.mb-reveal--fill > .mb-pub-card {
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js-reveal-ready .mb-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }

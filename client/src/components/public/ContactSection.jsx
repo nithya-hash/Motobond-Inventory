@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Clock, Mail, MapPin, Phone } from 'lucide-rea
 import { createEnquiry, mapApiErrors } from '../../api';
 import { TAPE_CATEGORIES } from '../../config/catalog';
 import { SITE_CONFIG } from '../../config/site';
+import Reveal from '../Reveal';
 import { Button, SelectField, TextArea, TextField } from '../ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -121,63 +122,66 @@ export default function ContactSection({
     >
       <div className="container">
         <div className="mb-pub-contact-grid">
-          <div className="mb-pub-contact-info">
-            <p className="mb-pub-eyebrow">Contact &amp; Enquiries</p>
-            <HeadingTag
-              id="contact-heading"
-              className={headingLevel === 'h1' ? 'mb-pub-page-title' : 'mb-pub-title'}
-            >
-              Request a tape quote or sample roll.
-            </HeadingTag>
-            <p className="mb-pub-lead" style={{ marginTop: 'var(--space-4)' }}>
-              Tell us the tape category, width, thickness, or roll length your production line
-              needs and our team will respond with availability and pricing.
-            </p>
+          <Reveal>
+            <div className="mb-pub-contact-info">
+              <p className="mb-pub-eyebrow">Contact &amp; Enquiries</p>
+              <HeadingTag
+                id="contact-heading"
+                className={headingLevel === 'h1' ? 'mb-pub-page-title' : 'mb-pub-title'}
+              >
+                Request a tape quote or sample roll.
+              </HeadingTag>
+              <p className="mb-pub-lead" style={{ marginTop: 'var(--space-4)' }}>
+                Tell us the tape category, width, thickness, or roll length your production line
+                needs and our team will respond with availability and pricing.
+              </p>
 
-            <div className="mb-pub-contact-list">
-              <div className="mb-pub-contact-item">
-                <Mail size={18} aria-hidden="true" />
-                <div>
-                  <div className="mb-pub-contact-item__label">Email</div>
-                  <a href={`mailto:${SITE_CONFIG.contact.email}`}>{SITE_CONFIG.contact.email}</a>
+              <div className="mb-pub-contact-list">
+                <div className="mb-pub-contact-item">
+                  <Mail size={18} aria-hidden="true" />
+                  <div>
+                    <div className="mb-pub-contact-item__label">Email</div>
+                    <a href={`mailto:${SITE_CONFIG.contact.email}`}>{SITE_CONFIG.contact.email}</a>
+                  </div>
+                </div>
+                <div className="mb-pub-contact-item">
+                  <Phone size={18} aria-hidden="true" />
+                  <div>
+                    <div className="mb-pub-contact-item__label">Phone</div>
+                    <a href={SITE_CONFIG.contact.phoneHref} className="tabular-nums">
+                      {SITE_CONFIG.contact.phone}
+                    </a>
+                  </div>
+                </div>
+                <div className="mb-pub-contact-item">
+                  <MapPin size={18} aria-hidden="true" />
+                  <div>
+                    <div className="mb-pub-contact-item__label">Address</div>
+                    <span>{SITE_CONFIG.contact.address.formatted}</span>
+                  </div>
+                </div>
+                <div className="mb-pub-contact-item">
+                  <Clock size={18} aria-hidden="true" />
+                  <div>
+                    <div className="mb-pub-contact-item__label">Business Hours</div>
+                    <span>{SITE_CONFIG.contact.businessHours}</span>
+                  </div>
                 </div>
               </div>
-              <div className="mb-pub-contact-item">
-                <Phone size={18} aria-hidden="true" />
-                <div>
-                  <div className="mb-pub-contact-item__label">Phone</div>
-                  <a href={SITE_CONFIG.contact.phoneHref} className="tabular-nums">
-                    {SITE_CONFIG.contact.phone}
-                  </a>
+
+              {isSummary && (
+                <div style={{ marginTop: 'var(--space-6)' }}>
+                  <Link to="/contact" className="mb-pub-inline-link">
+                    Open full contact page
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
                 </div>
-              </div>
-              <div className="mb-pub-contact-item">
-                <MapPin size={18} aria-hidden="true" />
-                <div>
-                  <div className="mb-pub-contact-item__label">Address</div>
-                  <span>{SITE_CONFIG.contact.address.formatted}</span>
-                </div>
-              </div>
-              <div className="mb-pub-contact-item">
-                <Clock size={18} aria-hidden="true" />
-                <div>
-                  <div className="mb-pub-contact-item__label">Business Hours</div>
-                  <span>{SITE_CONFIG.contact.businessHours}</span>
-                </div>
-              </div>
+              )}
             </div>
+          </Reveal>
 
-            {isSummary && (
-              <div style={{ marginTop: 'var(--space-6)' }}>
-                <Link to="/contact" className="mb-pub-inline-link">
-                  Open full contact page
-                  <ArrowRight size={16} aria-hidden="true" />
-                </Link>
-              </div>
-            )}
-          </div>
-
-          <div className="mb-pub-contact-panel">
+          <Reveal delay={90}>
+            <div className="mb-pub-contact-panel">
             {submittedEnquiry ? (
               <div className="mb-pub-success-box" role="status">
                 <div className="mb-pub-success-box__icon" aria-hidden="true">
@@ -301,7 +305,8 @@ export default function ContactSection({
                 </div>
               </form>
             )}
-          </div>
+            </div>
+          </Reveal>
         </div>
       </div>
     </section>

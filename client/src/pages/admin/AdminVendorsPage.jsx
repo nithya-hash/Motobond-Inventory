@@ -17,9 +17,8 @@ import {
   Skeleton,
   useToast,
 } from '../../components/ui';
+import { PAGE_SIZE } from '../../utils/constants';
 import VendorFormModal from './VendorFormModal';
-
-const PAGE_SIZE = 20;
 
 const STATUS_TABS = [
   { key: 'true', label: 'Active' },
